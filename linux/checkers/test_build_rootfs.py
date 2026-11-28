@@ -17,7 +17,7 @@ SPEC.loader.exec_module(build_rootfs)
 class BootPatchTests(unittest.TestCase):
     def test_hardware_helpers_are_selected_with_camera_application_slot(self):
         self.assertIn('binary=$(tater-app binary tater-camera)', build_rootfs.TATER_CAMERA_RUN)
-        self.assertIn('exec "$binary"', build_rootfs.TATER_CAMERA_RUN)
+        self.assertIn('exec /usr/local/sbin/tater-log "$LOG" "$binary"', build_rootfs.TATER_CAMERA_RUN)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             app = root / "app"

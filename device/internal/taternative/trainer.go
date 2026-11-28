@@ -53,6 +53,9 @@ func (c *Client) CloseMiss(wakeWord string, score float32) {
 	if score > c.trainerCloseScore {
 		c.trainerCloseScore = score
 		c.trainerCloseWord = strings.TrimSpace(wakeWord)
+		c.audioMu.Lock()
+		c.trainerCloseFrames = cloneFrames(c.captureRoll)
+		c.audioMu.Unlock()
 	}
 	if c.trainerCloseTimer == nil {
 		c.trainerCloseTimer = time.AfterFunc(closeMissConfirmation, c.flushCloseMiss)
@@ -68,6 +71,7 @@ func (c *Client) cancelCloseMiss() {
 	c.trainerCloseTimer = nil
 	c.trainerCloseScore = 0
 	c.trainerCloseWord = ""
+	c.trainerCloseFrames = nil
 	c.trainerMu.Unlock()
 }
 
@@ -75,13 +79,15 @@ func (c *Client) flushCloseMiss() {
 	c.trainerMu.Lock()
 	score := c.trainerCloseScore
 	wakeWord := c.trainerCloseWord
+	frames := c.trainerCloseFrames
+	c.trainerCloseFrames = nil
 	c.trainerCloseTimer = nil
 	c.trainerCloseScore = 0
 	c.trainerCloseWord = ""
 	c.trainerLastClose = time.Now()
 	c.trainerMu.Unlock()
 	if score > 0 {
-		c.queueTrainerCapture("close_miss", wakeWord, score)
+		c.queueTrainerCaptureWithFrames("close_miss", wakeWord, score, frames)
 	}
 }
 
@@ -98,11 +104,11 @@ func (c *Client) queueTrainerCaptureWithFrames(eventType, wakeWord string, score
 	trainerURL := stringValue(c.settings["trainer_app_url"])
 	threshold := numberValue(c.settings["wake_threshold"], 0)
 	c.stateMu.RUnlock()
-	if !enabled || trainerURL == "" {
+	if !enabled || (trainerURL == "" && !c.wakeStreamingEnabled()) {
 		return false
 	}
 	uploadURL, err := resolveTrainerUploadURL(trainerURL, c.url)
-	if err != nil {
+	if err != nil && !c.wakeStreamingEnabled() {
 		c.recordTrainerFailure(err)
 		return false
 	}
@@ -126,6 +132,13 @@ func (c *Client) queueTrainerCaptureWithFrames(eventType, wakeWord string, score
 		pcm = append(pcm, frame...)
 	}
 
+	if c.wakeStreamingEnabled() {
+		flags := uint16(4)
+		if eventType != "wake_detected" {
+			flags = 8
+		}
+		return c.queueWakeRecording(&WakeRecording{PCM: pcm, CaptureSamples: len(pcm) / 2}, c.nextCaptureID(), flags, wakeWord, score)
+	}
 	c.trainerMu.Lock()
 	if c.trainerUploadRunning {
 		c.trainerMu.Unlock()
@@ -215,7 +228,11 @@ func (c *Client) TrainerStatus() map[string]any {
 		samples += len(frame) / SampleWidth
 	}
 	c.audioMu.Unlock()
+	c.wakeStreams.Lock()
+	pending := len(c.wakeStreams.jobs)
+	c.wakeStreams.Unlock()
 	return map[string]any{
+		"streaming_version": 3, "relay_pending": pending,
 		"upload_running":     c.trainerUploadRunning,
 		"uploads":            c.trainerUploads,
 		"upload_failures":    c.trainerUploadFailures,

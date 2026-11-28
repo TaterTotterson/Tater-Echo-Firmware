@@ -15,10 +15,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/persist"
 )
 
 const (
@@ -199,26 +200,11 @@ func saveBondFile(path string, bonds map[string]bondRecord) error {
 	if strings.TrimSpace(path) == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(bondFile{Version: 1, Bonds: bonds}, "", "  ")
+	data, err := json.MarshalIndent(bondFile{Version: 1, Bonds: bonds}, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return persist.WriteFile(path, append(data, '\n'), 0600)
 }
 
 func (m *ConnManager) SetBondStore(path string) error {

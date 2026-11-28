@@ -56,6 +56,7 @@ def build(args: argparse.Namespace) -> None:
         common.copy(args.server, root / "usr/local/bin/tater-echo", 0o755)
         common.copy(args.show, root / "usr/local/bin/tater-show", 0o755)
         common.copy(args.reboot, root / "usr/local/bin/tater-reboot-now", 0o755)
+        common.copy(args.log_helper, root / "usr/local/sbin/tater-log", 0o755)
         common.copy(args.camera, root / "usr/local/bin/tater-camera", 0o755)
         for name in (*hardware_bundle.helper_names("rook"), hardware_bundle.MANIFEST):
             common.copy(bundle / name, root / "usr/local/bin" / name,
@@ -152,7 +153,7 @@ def build(args: argparse.Namespace) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("base-rootfs", "server", "show", "reboot", "camera", "ffmpeg", "mww-runtime", "onnx-runtime", "hey-tater-model",
+    for name in ("base-rootfs", "server", "show", "reboot", "log-helper", "camera", "ffmpeg", "mww-runtime", "onnx-runtime", "hey-tater-model",
                  "hey-tater-manifest", "hey-tater-oww-onnx", "hey-tater-oww-metadata",
                  "hey-tater-nww-cnn", "hey-tater-nww-gru", "hey-tater-bundle",
                  "stop-model", "stop-manifest", "tinyalsa",

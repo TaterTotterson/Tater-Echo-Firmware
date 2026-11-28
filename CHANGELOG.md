@@ -1,5 +1,35 @@
 # Changelog
 
+## v5.0.5
+
+### Updated Hey Tater and wake-audio transport
+
+- Ship the newly trained Hey Tater MWW/OWW/NanoWakeWord/boundary bundle with its
+  calibrated detection and confirmation settings. The training corpus includes
+  balanced child, teenage and adult voices.
+- Negotiate version 3 wake-audio streaming. Prioritize the STT verification range
+  from one immutable recording, then send optional training/close-miss audio only
+  while idle. Bound transfers and cancel stale work across connection changes.
+- Preserve legacy verification/capture fallback and protect live command audio
+  from optional background collection. Add stream framing and ordering tests.
+
+### Reduce routine storage writes
+
+- Buffer application diagnostics in bounded RAM and save every five minutes or
+  when the buffer fills. Flush warning/error context and final process output
+  promptly, and keep one bounded archive for each log.
+- Preserve child exit status and shutdown signals so the existing restart,
+  health, and rollback checks still work. A full or unavailable log filesystem
+  does not block the audio process or grow its pending log buffer indefinitely.
+- Skip identical settings saves while continuing to sync changed preferences,
+  identity, mute state, setup files, Sendspin state, and raw BLE bonds immediately.
+- Include the small log collector in every target's factory/system rootfs.
+  Existing devices need a system/rootfs OTA for the launcher changes; settings
+  deduplication also works through application-only OTA. Kernel, partitions,
+  filesystem commit intervals, and Bluetooth discovery-cache policy are unchanged.
+- Add software regression coverage. Physical-device write-rate measurements and
+  long-duration hardware validation remain pending; see [storage writes](docs/storage-writes.md).
+
 ## v5.0.4
 
 ### Preserve speech immediately after the wake word

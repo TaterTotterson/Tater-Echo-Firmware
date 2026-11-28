@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/persist"
 )
 
 // maxRecords is how many servers the device stays paired with at once. The
@@ -98,18 +99,11 @@ func openStore(path string) (*store, error) {
 }
 
 func (s *store) saveLocked() error {
-	b, err := json.MarshalIndent(&s.f, "", "  ")
+	data, err := json.MarshalIndent(&s.f, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return persist.WriteFile(s.path, data, 0600)
 }
 
 // pskCategory is which kind of PSK a handshake matched, which decides what

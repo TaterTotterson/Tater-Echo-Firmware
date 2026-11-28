@@ -353,7 +353,7 @@ jobs:
             factory.test_to_twrp \
             factory.test_to_recovery \
             factory.test_recovery_install \
-            linux.common.test_recovery_router
+            linux.common.test_recovery_router linux.common.test_log_buffer
           python3 -m unittest tools.test_package_echo_release
           python3 -m py_compile \
             linux/checkers/build_rootfs.py \

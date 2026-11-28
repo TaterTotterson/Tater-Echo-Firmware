@@ -166,6 +166,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
   go build -trimpath -ldflags "-s -w" \
   -o build/tater-reboot-now ./cmd/tater-reboot-now
+cc -std=c99 -Os -static -s -Wall -Wextra -Werror \
+  ../linux/common/tater-log.c -o build/tater-log
 tiny=$(readlink -f /usr/lib/libtinyalsa.so.2)
 mkdir -p build/tater-linux-libs
 cp "$tiny" build/tater-linux-libs/libtinyalsa.so.2.0.0
@@ -211,6 +213,7 @@ python3 "$script_dir/build_rootfs.py" "$@" \
     --server "$device/build/tater-echo" \
     --show "$device/build/tater-show-linux" \
     --reboot "$device/build/tater-reboot-now" \
+    --log-helper "$device/build/tater-log" \
     --camera "$device/build/tater-camera" \
     --btbridge "$device/build/tater-btbridge" \
     --ffmpeg "$packaged_ffmpeg" \

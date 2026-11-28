@@ -352,3 +352,33 @@ func TestStreamRestartOverlapIsRaceFree(t *testing.T) {
 	// (and the race detector observes it) before the test tears down.
 	time.Sleep(100 * time.Millisecond)
 }
+
+func TestSharedWakeRecordingHasExplicitOriginalVerifierRange(t *testing.T) {
+	d := NewDataClient("shared-recording", nil, nil, aec.New())
+	base := time.Now()
+	for i := 0; i < wakeLaneCaptureFrames; i++ {
+		d.recordWakeLaneAudio(0, base.Add(time.Duration(i)*80*time.Millisecond), []byte{byte(i), 0})
+	}
+	at := base.Add(30 * 80 * time.Millisecond)
+	if !d.ClaimWakeLane(0, at) {
+		t.Fatal("claim failed")
+	}
+	d.ExtendWinningWakeAudio(0, at)
+	capture := d.TakeWinningWakeCapture()
+	if capture.VerificationOffset != 8 || capture.VerificationSamples != 25 {
+		t.Fatalf("range=%d+%d", capture.VerificationOffset, capture.VerificationSamples)
+	}
+	selected := capture.Recording[capture.VerificationOffset*2 : (capture.VerificationOffset+capture.VerificationSamples)*2]
+	if selected[0] != 8 || selected[len(selected)-2] != 32 {
+		t.Fatal("verification moved")
+	}
+	if &capture.Verifier[0][0] != &capture.Recording[16] {
+		t.Fatal("verification has a separate backing clip")
+	}
+	if &capture.PreRoll[0][0] != &capture.Recording[0] {
+		t.Fatal("command has a separate backing clip")
+	}
+	if len(d.TakeWinningWakeCapture().Recording) != 0 {
+		t.Fatal("recording was not consumed")
+	}
+}

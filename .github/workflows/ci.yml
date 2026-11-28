@@ -59,7 +59,7 @@ jobs:
             factory.test_recovery_install \
             factory.test_provision_hardware \
             factory.test_hardware_runtime \
-            linux.common.test_recovery_router
+            linux.common.test_recovery_router linux.common.test_log_buffer
           python3 -m unittest discover -s factory/dot-linux -p 'test_*.py'
           python3 -m unittest discover -s linux/rook -p 'test_*.py'
           python3 -m unittest discover -s factory/rook-linux -p 'test_*.py'

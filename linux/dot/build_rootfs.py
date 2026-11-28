@@ -340,7 +340,7 @@ if [ ! -s /data/local/etc/tater/native.json ]; then
 	echo "tater-run: clean install; starting pairing hotspot" >> "$LOG"
 	/usr/local/sbin/tater-setup-ap >> "$LOG" 2>&1 || \
 		echo "tater-run: hotspot unavailable; USB recovery remains available" >> "$LOG"
-	exec /usr/local/bin/tater-echo setup-mode >> "$LOG" 2>&1
+	exec /usr/local/sbin/tater-log "$LOG" /usr/local/bin/tater-echo setup-mode
 fi
 
 # Tater attaches its active GATT bridge once at daemon start. Give the
@@ -361,7 +361,7 @@ while true; do
 	binary=$(tater-app binary tater-echo)
 	started=$(cut -d. -f1 /proc/uptime)
 	echo "tater-run: starting $($binary version 2>/dev/null | head -1) at $(date)" >> "$LOG"
-	$binary >> "$LOG" 2>&1
+	/usr/local/sbin/tater-log "$LOG" "$binary"
 	status=$?
 	stopped=$(cut -d. -f1 /proc/uptime)
 	runtime=$((stopped-started))
@@ -493,6 +493,7 @@ def build(args: argparse.Namespace) -> None:
         write(timezone, "UTC\n")
         copy(args.server, root / "usr/local/bin/tater-echo", 0o755)
         copy(args.reboot, root / "usr/local/bin/tater-reboot-now", 0o755)
+        copy(args.log_helper, root / "usr/local/sbin/tater-log", 0o755)
         copy(args.mww_runtime, root / "usr/share/tater/microwakeword/libtater_microwakeword.so", 0o755)
         copy(args.onnx_runtime, root / "usr/share/tater/microwakeword/libonnxruntime.so", 0o755)
         for source, name in (
@@ -577,6 +578,7 @@ def main() -> int:
     parser.add_argument("--base-rootfs", type=Path, required=True)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--reboot", type=Path, required=True)
+    parser.add_argument("--log-helper", type=Path, required=True)
     parser.add_argument("--mww-runtime", type=Path, required=True)
     parser.add_argument("--onnx-runtime", type=Path, required=True)
     parser.add_argument("--hey-tater-model", type=Path, required=True)

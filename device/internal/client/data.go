@@ -127,21 +127,26 @@ type DataClient struct {
 	// MWW and OWW observe the same continuous primary wake beam. Dual mode keeps
 	// one instance of each model warm in parallel so agreement adds no replay
 	// delay. Direction changes never reset either model or splice pre-roll.
-	mwwShadowMu        sync.Mutex
-	mwwShadowScorers   []*microwakeword.ShadowScorer
-	owwShadowScorers   []*microwakeword.ShadowScorer
-	wakePlaybackActive atomic.Bool
-	wakeLaneDir        [2]atomic.Int32
-	wakeWinnerDir      atomic.Int32
-	wakeWinnerValid    atomic.Bool
-	wakeLastClaimNS    atomic.Int64
-	wakeAssignmentMu   sync.RWMutex
-	wakeAssignments    [2][]wakeLaneAssignment
-	wakeAudioMu        sync.Mutex
-	wakeLaneAudio      [2][]wakeAudioFrame
-	wakeWinnerAudio    [][]byte
-	wakeWinnerPostWake [][]byte
-	wakeVerifierAudio  [][]byte
+	mwwShadowMu         sync.Mutex
+	mwwShadowScorers    []*microwakeword.ShadowScorer
+	owwShadowScorers    []*microwakeword.ShadowScorer
+	wakePlaybackActive  atomic.Bool
+	wakeLaneDir         [2]atomic.Int32
+	wakeWinnerDir       atomic.Int32
+	wakeWinnerValid     atomic.Bool
+	wakeLastClaimNS     atomic.Int64
+	wakeAssignmentMu    sync.RWMutex
+	wakeAssignments     [2][]wakeLaneAssignment
+	wakeAudioMu         sync.Mutex
+	wakeLaneAudio       [2][]wakeAudioFrame
+	wakeWinnerAudio     [][]byte
+	wakeWinnerPostWake  [][]byte
+	wakeVerifierAudio   [][]byte
+	wakeRecording       []byte
+	wakeVerifierOffset  int
+	wakeVerifierSamples int
+	wakeTrainerOffset   int
+	wakeTrainerSamples  int
 
 	// Hardware echo reference detection (#385). Supported capture front ends
 	// expose one playback-loopback channel from the same frame as the microphone
@@ -188,9 +193,14 @@ type wakeAudioFrame struct {
 // PostWake starts immediately after it and includes audio captured while model
 // agreement completed.
 type WakeAudioCapture struct {
-	PreRoll  [][]byte
-	PostWake [][]byte
-	Verifier [][]byte
+	PreRoll             [][]byte
+	PostWake            [][]byte
+	Verifier            [][]byte
+	Recording           []byte
+	VerificationOffset  int
+	VerificationSamples int
+	CaptureOffset       int
+	CaptureSamples      int
 }
 
 type wakeLaneAssignment struct {
@@ -593,6 +603,7 @@ func (d *DataClient) snapshotWinningWakeAudio(lane int, detectedAt, commandBound
 	d.wakeWinnerAudio = nil
 	d.wakeWinnerPostWake = nil
 	d.wakeVerifierAudio = nil
+	d.wakeRecording = nil
 	if lane >= 0 && lane < len(d.wakeLaneAudio) {
 		frames := d.wakeLaneAudio[lane]
 		if !exact {
@@ -600,6 +611,7 @@ func (d *DataClient) snapshotWinningWakeAudio(lane int, detectedAt, commandBound
 		}
 		d.wakeWinnerAudio, d.wakeWinnerPostWake = splitWakeAudioAt(frames, commandBoundaryAt)
 		d.wakeVerifierAudio = verifierWakeAudio(frames, detectedAt)
+		d.snapshotSharedWakeRecording(frames, detectedAt)
 	}
 	d.wakeAudioMu.Unlock()
 }
@@ -611,13 +623,16 @@ func (d *DataClient) TakeWinningWakeCapture() WakeAudioCapture {
 	d.wakeAudioMu.Lock()
 	defer d.wakeAudioMu.Unlock()
 	capture := WakeAudioCapture{
-		PreRoll:  clonePCMFrames(d.wakeWinnerAudio),
-		PostWake: clonePCMFrames(d.wakeWinnerPostWake),
-		Verifier: clonePCMFrames(d.wakeVerifierAudio),
+		PreRoll:   d.wakeWinnerAudio,
+		PostWake:  d.wakeWinnerPostWake,
+		Verifier:  d.wakeVerifierAudio,
+		Recording: d.wakeRecording, VerificationOffset: d.wakeVerifierOffset, VerificationSamples: d.wakeVerifierSamples,
+		CaptureOffset: d.wakeTrainerOffset, CaptureSamples: d.wakeTrainerSamples,
 	}
 	d.wakeWinnerAudio = nil
 	d.wakeWinnerPostWake = nil
 	d.wakeVerifierAudio = nil
+	d.wakeRecording = nil
 	return capture
 }
 
@@ -679,6 +694,7 @@ func (d *DataClient) extendWinningWakeAudioWithBoundary(lane int, detectedAt, co
 	}
 	d.wakeWinnerAudio, d.wakeWinnerPostWake = splitWakeAudioAt(frames, commandBoundaryAt)
 	d.wakeVerifierAudio = verifierWakeAudio(frames, detectedAt)
+	d.snapshotSharedWakeRecording(frames, detectedAt)
 }
 
 // CopyWakeLaneBoundaryAudio returns an immutable causal replay window for the
@@ -711,6 +727,7 @@ func (d *DataClient) resetWakeLaneAudio() {
 	d.wakeWinnerAudio = nil
 	d.wakeWinnerPostWake = nil
 	d.wakeVerifierAudio = nil
+	d.wakeRecording = nil
 	d.wakeAudioMu.Unlock()
 }
 
@@ -1269,4 +1286,63 @@ func (d *DataClient) streamMic(stopCh <-chan struct{}, streamGeneration uint64) 
 // discontinuity or mute/unmute replacement. Zero preserves legacy callers.
 func (d *DataClient) WakeStreamCurrent(generation uint64) bool {
 	return generation == 0 || generation == d.wakeStreamGeneration.Load()
+}
+
+// snapshotSharedWakeRecording runs under wakeAudioMu. Command pre/post frames
+// cover the same continuous lane; their split can add one frame, so retain the
+// established trainer tail by its actual frame lengths rather than 3040ms.
+func (d *DataClient) snapshotSharedWakeRecording(frames []wakeAudioFrame, detectedAt time.Time) {
+	total := 0
+	for _, frame := range frames {
+		total += len(frame.pcm)
+	}
+	pcm := make([]byte, 0, total)
+	for _, frame := range frames {
+		pcm = append(pcm, frame.pcm...)
+	}
+	end := len(frames)
+	if !detectedAt.IsZero() {
+		end = 0
+		for end < len(frames) && !frames[end].at.After(detectedAt.Add(wakeVerifierPostRoll)) {
+			end++
+		}
+	}
+	start := end - wakeVerifierCaptureFrames
+	if start < 0 {
+		start = 0
+	}
+	offset, count := 0, 0
+	for i, frame := range frames {
+		if i < start {
+			offset += len(frame.pcm) / 2
+		}
+		if i >= start && i < end {
+			count += len(frame.pcm) / 2
+		}
+	}
+	command := append(append([][]byte(nil), d.wakeWinnerAudio...), d.wakeWinnerPostWake...)
+	trainerOffset := 0
+	if len(command) > wakeLaneCaptureFrames {
+		for _, frame := range command[:len(command)-wakeLaneCaptureFrames] {
+			trainerOffset += len(frame) / 2
+		}
+	}
+	// Rebind immutable views to this single owned backing recording.
+	position := 0
+	for _, view := range [][][]byte{d.wakeWinnerAudio, d.wakeWinnerPostWake} {
+		for i, frame := range view {
+			view[i] = pcm[position : position+len(frame)]
+			position += len(frame)
+		}
+	}
+	position = offset * 2
+	for i, frame := range d.wakeVerifierAudio {
+		d.wakeVerifierAudio[i] = pcm[position : position+len(frame)]
+		position += len(frame)
+	}
+	d.wakeRecording = pcm
+	d.wakeVerifierOffset = offset
+	d.wakeVerifierSamples = count
+	d.wakeTrainerOffset = trainerOffset
+	d.wakeTrainerSamples = len(pcm)/2 - trainerOffset
 }

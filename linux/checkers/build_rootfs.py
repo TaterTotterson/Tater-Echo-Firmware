@@ -674,6 +674,7 @@ def build(args: argparse.Namespace) -> None:
         copy(args.server, root / "usr/local/bin/tater-echo", 0o755)
         copy(args.show, root / "usr/local/bin/tater-show", 0o755)
         copy(args.reboot, root / "usr/local/bin/tater-reboot-now", 0o755)
+        copy(args.log_helper, root / "usr/local/sbin/tater-log", 0o755)
         copy(args.camera, root / "usr/local/bin/tater-camera", 0o755)
         copy(args.btbridge, root / "usr/local/bin/btbridge", 0o755)
         copy(args.ffmpeg, root / "usr/local/bin/tater-ffmpeg", 0o755)
@@ -855,7 +856,7 @@ done
 if [ ! -s /data/local/etc/tater/native.json ]; then
     echo "tater-run: no native configuration; starting setup hotspot" >> "$LOG"
     /usr/local/sbin/tater-setup-ap >> "$LOG" 2>&1 || echo "tater-run: hotspot unavailable; USB provisioning remains available" >> "$LOG"
-    exec $(tater-app binary tater-echo) setup-mode >> "$LOG" 2>&1
+    exec /usr/local/sbin/tater-log "$LOG" "$(tater-app binary tater-echo)" setup-mode
 fi
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 5000000 ]; then
     mv -f "$LOG" "$LOG.1"
@@ -865,7 +866,7 @@ while true; do
     binary=$(tater-app binary tater-echo)
     started=$(cut -d. -f1 /proc/uptime)
     echo "tater-run: starting $($binary version 2>/dev/null | head -1) at $(date)" >> "$LOG"
-    $binary >> "$LOG" 2>&1
+    /usr/local/sbin/tater-log "$LOG" "$binary"
     status=$?
     stopped=$(cut -d. -f1 /proc/uptime)
     runtime=$((stopped-started))
@@ -912,7 +913,7 @@ attempt=0
 while true; do
     binary=$(tater-app binary tater-show)
     started=$(cut -d. -f1 /proc/uptime)
-    $binary >> "$LOG" 2>&1
+    /usr/local/sbin/tater-log "$LOG" "$binary"
     status=$?
     stopped=$(cut -d. -f1 /proc/uptime)
     runtime=$((stopped-started))
@@ -955,7 +956,7 @@ binary=/usr/local/bin/tater-camera
 if [ "$TATER_FIRMWARE_TARGET" = checkers ] || [ "$TATER_FIRMWARE_TARGET" = cronos ] || [ "$TATER_FIRMWARE_TARGET" = crown ] || [ "$TATER_FIRMWARE_TARGET" = rook ]; then
     binary=$(tater-app binary tater-camera)
 fi
-exec "$binary" >> "$LOG" 2>&1
+exec /usr/local/sbin/tater-log "$LOG" "$binary"
 """
 
 TATER_APP = """#!/bin/sh
@@ -1063,6 +1064,7 @@ def main() -> int:
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--show", type=Path, required=True)
     parser.add_argument("--reboot", type=Path, required=True)
+    parser.add_argument("--log-helper", type=Path, required=True)
     parser.add_argument("--camera", type=Path, required=True)
     parser.add_argument("--btbridge", type=Path, required=True)
     parser.add_argument("--ffmpeg", type=Path, required=True)

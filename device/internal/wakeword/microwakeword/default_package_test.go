@@ -39,11 +39,11 @@ func TestEnsureEmbeddedDefaultPackageInstallsPairedModelsAndRepairsDamage(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundle.OpenWakeWord.RecommendedThreshold != 0.92 ||
-		bundle.OpenWakeWord.RecommendedPatience != 5 ||
+	if bundle.OpenWakeWord.RecommendedThreshold != 0.99 ||
+		bundle.OpenWakeWord.RecommendedPatience != 4 ||
 		bundle.OpenWakeWord.RecommendedConfirmationThreshold != 0.99 ||
 		bundle.OpenWakeWord.RecommendedConfirmationPatience != 2 {
-		t.Fatalf("embedded OWW policy = %.2f/%d confirmation %.2f/%d, want 0.92/5 and 0.99/2",
+		t.Fatalf("embedded OWW policy = %.2f/%d confirmation %.2f/%d, want 0.99/4 and 0.99/2",
 			bundle.OpenWakeWord.RecommendedThreshold,
 			bundle.OpenWakeWord.RecommendedPatience,
 			bundle.OpenWakeWord.RecommendedConfirmationThreshold,
@@ -65,7 +65,7 @@ func TestEnsureEmbeddedDefaultPackageInstallsPairedModelsAndRepairsDamage(t *tes
 				architecture, variant, cachedNanoValid(DefaultPackage, architecture), err)
 		}
 	}
-	if !BoundaryReady(DefaultPackage) || bundle.WakeBoundary.Threshold != 0.82 {
+	if !BoundaryReady(DefaultPackage) || bundle.WakeBoundary.Threshold != 0.64 {
 		t.Fatalf("embedded boundary ready=%v settings=%+v", BoundaryReady(DefaultPackage), bundle.WakeBoundary)
 	}
 	updated, err = EnsureEmbeddedDefaultPackage()

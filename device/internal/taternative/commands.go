@@ -85,6 +85,8 @@ func (c *Client) handle(message Envelope) {
 	case "ble.gatt":
 		c.handleBLEGATT(message.ID, payload)
 	case "settings":
+		c.wakeTransferBusy.Add(1)
+		defer c.wakeTransferBusy.Add(-1)
 		c.settingsApplyMu.Lock()
 		defer c.settingsApplyMu.Unlock()
 		applied := payload
@@ -118,6 +120,16 @@ func (c *Client) handle(message Envelope) {
 		c.setState(stringValue(payload["state"]), payload)
 	case "voice.start.ack":
 		c.handleVoiceStartAck(payload)
+	case "wake.capture.result":
+		c.trainerMu.Lock()
+		if boolValue(payload["ok"]) {
+			c.trainerUploads++
+			c.trainerLastError = ""
+		} else {
+			c.trainerUploadFailures++
+			c.trainerLastError = stringValue(payload["reason"])
+		}
+		c.trainerMu.Unlock()
 	case "wake.verify.result":
 		c.handleWakeVerificationResult(payload)
 	case "voice.event":
@@ -306,7 +318,9 @@ func (c *Client) handle(message Envelope) {
 			c.sendJSON("ota.status", message.ID, map[string]any{"status": "error", "message": "OTA unavailable"})
 			return
 		}
+		c.wakeTransferBusy.Add(1)
 		go func() {
+			defer c.wakeTransferBusy.Add(-1)
 			report := func(status string, progress int, detail string) {
 				body := map[string]any{"status": status, "progress": clamp(progress, 0, 100)}
 				if detail != "" {
@@ -328,7 +342,9 @@ func (c *Client) handle(message Envelope) {
 			c.sendJSON("ota.status", message.ID, map[string]any{"status": "error", "message": "System OTA unavailable"})
 			return
 		}
+		c.wakeTransferBusy.Add(1)
 		go func() {
+			defer c.wakeTransferBusy.Add(-1)
 			report := func(status string, progress int, detail string) {
 				body := map[string]any{"status": status, "progress": clamp(progress, 0, 100)}
 				if detail != "" {

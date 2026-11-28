@@ -89,6 +89,8 @@ CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=7 \
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
   go build -trimpath -ldflags "-s -w" \
   -o build/dot/tater-reboot-now ./cmd/tater-reboot-now
+cc -std=c99 -Os -static -s -Wall -Wextra -Werror \
+  ../linux/common/tater-log.c -o build/dot/tater-log
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
   go build -trimpath -ldflags "-s -w" \
   -o build/dot/tater-volume-up ./cmd/tater-volume-up
@@ -116,6 +118,7 @@ python3 "$script_dir/build_rootfs.py" \
     --target "$target" --base-rootfs "$base_rootfs" \
     --server "$device/build/dot/tater-echo" \
     --reboot "$device/build/dot/tater-reboot-now" \
+    --log-helper "$device/build/dot/tater-log" \
     --mww-runtime "$device/build/microwakeword-linux/libtater_microwakeword.so" \
     --onnx-runtime "$device/build/onnxruntime-linux-armv7/libonnxruntime.so" \
     --hey-tater-model "$device/internal/wakeword/microwakeword/models/hey_tater.tflite" \

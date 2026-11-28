@@ -176,13 +176,15 @@ func (c *Client) WakeWithCapture(wakeWord string, score float32, commandPreRoll,
 // WakeWithBoundaryCapture separates audio through the detector-crossing sample
 // from command audio captured afterward. Tater can discard the former from STT
 // while retaining the latter even when model agreement delayed dispatch.
-func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePreRoll, commandPostWake, verifierCapture [][]byte) bool {
+func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePreRoll, commandPostWake, verifierCapture [][]byte, recordings ...*WakeRecording) bool {
 	if !c.connected.Load() {
 		return false
 	}
 	wakePreRoll = cloneFrames(wakePreRoll)
 	commandPostWake = cloneFrames(commandPostWake)
-	verifierCapture = cloneFrames(verifierCapture)
+	if len(recordings) == 0 || recordings[0] == nil {
+		verifierCapture = cloneFrames(verifierCapture)
+	}
 	c.stateMu.RLock()
 	verifierMode := strings.ToLower(stringValue(c.settings["wake_verifier_mode"]))
 	forceVerifier := strings.EqualFold(stringValue(c.settings["wake_environment"]), "tv_nearby")
@@ -191,18 +193,33 @@ func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePre
 		return false
 	}
 	c.cancelCloseMiss()
-	trainerCapture := append(cloneFrames(wakePreRoll), cloneFrames(commandPostWake)...)
-	c.queueTrainerCaptureWithFrames("wake_detected", wakeWord, score, trainerCapture)
+	var recording *WakeRecording
+	if len(recordings) > 0 {
+		recording = recordings[0]
+	}
+	streaming := c.wakeStreamingEnabled() && recording != nil
+	if !streaming {
+		trainerCapture := append(append([][]byte(nil), wakePreRoll...), commandPostWake...)
+		c.queueTrainerCaptureWithFrames("wake_detected", wakeWord, score, trainerCapture)
+	}
+	if streaming && !forceVerifier && verifierMode != "enforce" && verifierMode != "observe" {
+		c.stateMu.RLock()
+		capture := boolValue(c.settings["capture_wake_audio"])
+		c.stateMu.RUnlock()
+		if capture {
+			c.queueWakeRecording(recording, c.nextCaptureID(), 4, wakeWord, score)
+		}
+	}
 	switch {
 	case forceVerifier || verifierMode == "enforce":
 		return c.queueWakeVerificationWithBoundary(
 			strings.TrimSpace(wakeWord), score, true,
-			verifierCapture, wakePreRoll, commandPostWake,
+			verifierCapture, wakePreRoll, commandPostWake, recording,
 		)
 	case verifierMode == "observe":
 		c.queueWakeVerificationWithBoundary(
 			strings.TrimSpace(wakeWord), score, false,
-			verifierCapture, wakePreRoll, commandPostWake,
+			verifierCapture, wakePreRoll, commandPostWake, recording,
 		)
 		return c.startWakeWithBufferedAudio(wakeWord, score, wakePreRoll, commandPostWake)
 	default:

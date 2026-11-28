@@ -123,6 +123,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 \
   go build -trimpath -ldflags "-s -w" \
   -o build/rook/tater-reboot-now ./cmd/tater-reboot-now
+cc -std=c99 -Os -static -s -Wall -Wextra -Werror \
+  ../linux/common/tater-log.c -o build/rook/tater-log
 tiny=$(readlink -f /usr/lib/libtinyalsa.so.2)
 cp "$tiny" build/rook/libtinyalsa.so.2.0.0
 '
@@ -148,6 +150,7 @@ python3 "$script_dir/build_rootfs.py" \
     --server "$device/build/rook/tater-echo" \
     --show "$device/build/rook/tater-show" \
     --reboot "$device/build/rook/tater-reboot-now" \
+    --log-helper "$device/build/rook/tater-log" \
     --camera "$device/build/rook/tater-camera" \
     --ffmpeg "$packaged_ffmpeg" \
     --mww-runtime "$device/build/rook/microwakeword/libtater_microwakeword.so" \

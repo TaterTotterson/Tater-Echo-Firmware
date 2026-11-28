@@ -2,17 +2,16 @@ package taternative
 
 import (
 	"encoding/json"
-	"fmt"
 	"html/template"
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/persist"
 	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/wifi"
 )
 
@@ -320,23 +319,7 @@ func normalizeSetupToken(raw string) string {
 }
 
 func writeSetupFile(path string, data []byte, mode os.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("chmod %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename %s: %w", path, err)
-	}
-	return nil
+	return persist.WriteFile(path, data, mode)
 }
 
 // RunSetupPortal serves until Tater Linux shuts the process down after a successful

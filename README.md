@@ -678,3 +678,22 @@ with or endorsed by Amazon.
 ## Trademarks
 
 The Tater name and logo are governed by the [Tater Trademark Policy](TRADEMARKS.md).
+
+### Shared wake recordings
+
+Wake verification stays anchored to the original detector event, including
+when asynchronous model confirmation or the event loop delays dispatch.
+The optional boundary model still selects the command start independently.
+One immutable recording supplies both verification and optional trainer
+collection over the existing authenticated native WebSocket. Verification is
+sent first; trainer chunks wait for two seconds without voice, music, alarms,
+model downloads or OTA and are paced between live traffic. Wake/close-miss
+collection and STT observe/enforce controls remain optional in Tater.
+
+This uses negotiated streaming version 3 (`TWA3`) because the verification
+range can sit inside a longer recording. Older controllers retain legacy
+`TWV1` verification. Echo also retains its existing direct trainer upload
+fallback for older controllers. Its phrase-aligned selection, selected audio
+lane, command pre-roll/post-wake buffering, AEC, Sendspin and barge-in are
+preserved. The retained trainer interval remains the established 38-frame
+tail; verification is never replaced by the recording's final second.

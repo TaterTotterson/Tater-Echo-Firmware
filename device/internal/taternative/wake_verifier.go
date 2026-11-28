@@ -134,10 +134,20 @@ func (c *Client) queueWakeVerificationWithBoundary(
 	verifierCapture [][]byte,
 	wakePreRoll [][]byte,
 	commandPostWake [][]byte,
+	recordings ...*WakeRecording,
 ) bool {
 	windowMS, timeoutMS := c.wakeVerifierSettings()
-	anchored := len(verifierCapture) > 0
-	pcm := wakeVerifierCapturedAudio(verifierCapture)
+	anchored := len(verifierCapture) > 0 || (len(recordings) > 0 && recordings[0] != nil && recordings[0].VerificationSamples > 0)
+	var recording *WakeRecording
+	if len(recordings) > 0 {
+		recording = recordings[0]
+	}
+	var pcm []byte
+	if recording != nil && recording.VerificationSamples > 0 && recording.VerificationOffset >= 0 && (recording.VerificationOffset+recording.VerificationSamples)*2 <= len(recording.PCM) {
+		pcm = recording.PCM[recording.VerificationOffset*2 : (recording.VerificationOffset+recording.VerificationSamples)*2]
+	} else {
+		pcm = wakeVerifierCapturedAudio(verifierCapture)
+	}
 	if !anchored {
 		pcm = c.wakeVerifierAudioWithFrames(windowMS, wakePreRoll)
 	}
@@ -194,8 +204,25 @@ func (c *Client) queueWakeVerificationWithBoundary(
 		c.audioMu.Unlock()
 	}
 
-	packet, err := buildWakeVerifierPacket(pcm, requestID, enforce)
-	if err != nil || !c.sendBinary(packet) {
+	flags := uint16(2)
+	if enforce {
+		flags |= 1
+	}
+	c.stateMu.RLock()
+	capture := boolValue(c.settings["capture_wake_audio"])
+	c.stateMu.RUnlock()
+	if capture {
+		flags |= 4
+	}
+	streamed := c.queueWakeRecording(recording, requestID, flags, wakeWord, score)
+	var err error
+	sent := streamed
+	if !streamed {
+		var packet []byte
+		packet, err = buildWakeVerifierPacket(pcm, requestID, enforce)
+		sent = err == nil && c.sendBinary(packet)
+	}
+	if err != nil || !sent {
 		return c.completeWakeVerification(requestID, true, false, "queue_fail_open")
 	}
 	mode := "observe"

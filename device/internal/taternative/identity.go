@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/persist"
 )
 
 // Identity returns the confirmed device name and room without changing its ID.
@@ -55,10 +56,7 @@ func SaveIdentity(filename, name, room string, fallback Bootstrap) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
-		return err
-	}
-	return atomicWrite(filename, append(raw, '\n'), 0o600)
+	return persist.WriteFile(filename, append(raw, '\n'), 0o600)
 }
 
 func (c *Client) updateIdentity(requestID string, payload map[string]any) {

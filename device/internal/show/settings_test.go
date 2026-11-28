@@ -7,9 +7,40 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/outchain"
 )
+
+func TestRepeatedSettingsPushDoesNotRewriteScreenPreferences(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	values := ScreenSettingDefaults()
+	if err := SaveScreenSettings(path, values); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Unix(100, 0)
+	if err := os.Chtimes(path, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(path)
+	// A host reconnect repeats preferences and can include host-only changes.
+	// Those must not cause another flash write of the local preference file.
+	values["wake_threshold"] = 0.95
+	if err := SaveScreenSettings(path, values); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(path)
+	if !os.SameFile(before, after) || !after.ModTime().Equal(oldTime) {
+		t.Fatal("an unchanged host settings snapshot rewrote screen preferences")
+	}
+	values["screen_brightness"] = 42
+	if err := SaveScreenSettings(path, values); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadScreenSettings(path)["screen_brightness"]; got != 42 {
+		t.Fatalf("changed preference was not saved: %v", got)
+	}
+}
 
 func TestScreenSettingsRejectUnsafeAndMalformedChanges(t *testing.T) {
 	for _, values := range []map[string]any{

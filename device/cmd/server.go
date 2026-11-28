@@ -575,6 +575,7 @@ func main() {
 				capture := dataClient.TakeWinningWakeCapture()
 				accepted := nativeClient.WakeWithBoundaryCapture(
 					wakeWord, score, capture.PreRoll, capture.PostWake, capture.Verifier,
+					&taternative.WakeRecording{PCM: capture.Recording, VerificationOffset: capture.VerificationOffset, VerificationSamples: capture.VerificationSamples, CaptureOffset: capture.CaptureOffset, CaptureSamples: capture.CaptureSamples},
 				)
 				if accepted && pcmSpeaker.MusicAudible(300*time.Millisecond) {
 					// Do not wait for the Tater round trip before making
@@ -1282,6 +1283,12 @@ func main() {
 				applyCurrentWake()
 			}
 			return applied, err
+		},
+		WakeAudioBusy: func() bool {
+			if player := sendspinPlayer(); player != nil && player.Active() {
+				return true
+			}
+			return s.IsMuted() || pcmSpeaker.MusicAudible(300*time.Millisecond)
 		},
 		Status: func() map[string]any {
 			wakeEngine := mwwNativeStatus()

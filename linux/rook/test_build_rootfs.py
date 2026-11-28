@@ -369,7 +369,7 @@ log "boot script done"
             license_file.write_text("MIT license\n")
             output = root / "rook.tar.gz"
             args = SimpleNamespace(
-                base_rootfs=base, server=payload, show=payload, reboot=payload,
+                base_rootfs=base, server=payload, show=payload, reboot=payload, log_helper=payload,
                 camera=payload, ffmpeg=payload, mww_runtime=payload, onnx_runtime=payload, hey_tater_model=payload,
                 hey_tater_manifest=payload, hey_tater_oww_onnx=payload,
                 hey_tater_oww_metadata=payload, hey_tater_nww_cnn=payload,
@@ -392,6 +392,7 @@ log "boot script done"
                 build_rootfs.build(args)
             wifi_patch.assert_called_once()
             with tarfile.open(output, "r:gz") as archive:
+                log_helper = archive.extractfile("./usr/local/sbin/tater-log").read()
                 camera = archive.extractfile("./usr/local/bin/tater-camera").read()
                 ffmpeg = archive.extractfile("./usr/local/bin/tater-ffmpeg").read()
                 inittab = archive.extractfile("./etc/inittab").read().decode()
@@ -409,6 +410,7 @@ log "boot script done"
                 onnx_runtime = archive.extractfile("./usr/share/tater/microwakeword/libonnxruntime.so").read()
                 onnx_classifier = archive.extractfile("./usr/share/tater/microwakeword/hey_tater.oww.onnx").read()
                 techo5_lib = archive.extractfile("./lib/techo5-lib.sh").read()
+            self.assertEqual(log_helper, b"trial-binary")
             self.assertEqual(camera, b"trial-binary")
             self.assertEqual(ffmpeg, b"trial-binary")
             self.assertEqual(techo5_lib, b"trial-binary")

@@ -127,6 +127,7 @@ type Hooks struct {
 	Settings            func(values map[string]any) (map[string]any, error)
 	IdentityChanged     func(name, room string)
 	Status              func() map[string]any
+	WakeAudioBusy       func() bool
 	ReplyDirection      func(angleDegrees float64)
 	PlayWakeSound       func() bool
 	DNDChanged          func(active bool)
@@ -195,6 +196,7 @@ type Client struct {
 	// accepts a settings frame. The controller uses it to distinguish a sent
 	// frame from one the satellite has actually applied.
 	settingsGeneration atomic.Uint64
+	wakeTransferBusy   atomic.Int32
 	started            time.Time
 	out                chan outbound
 	videoOut           chan outbound
@@ -248,6 +250,9 @@ type Client struct {
 	verifyFailOpen   uint64
 	verifyLastReason string
 
+	wakeStreams           wakeStreamQueue
+	wakeStreamReady       chan struct{}
+	trainerCloseFrames    [][]byte
 	trainerMu             sync.Mutex
 	trainerHTTP           *http.Client
 	trainerUploadRunning  bool
@@ -317,7 +322,7 @@ func New(cfg Config, hooks Hooks) (*Client, error) {
 		cfg: cfg, hooks: hooks, url: normalized,
 		identityName: cfg.DeviceName, identityRoom: cfg.Room,
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
-		started: time.Now(), out: make(chan outbound, outgoingCapacity),
+		started: time.Now(), out: make(chan outbound, outgoingCapacity), wakeStreamReady: make(chan struct{}, 1),
 		videoOut: make(chan outbound, liveh264.QueuedFrames),
 		state:    "idle", settings: map[string]any{
 			"barge_in_enabled":     false,
@@ -360,7 +365,7 @@ func DefaultCapabilities() map[string]any {
 		"audio_scenes":                      true, "audio_scene_version": 1,
 		"settings": true, "wake_verifier": true,
 		"do_not_disturb": true, "do_not_disturb_version": 1,
-		"wake_sound": true, "wake_audio_capture": true,
+		"wake_sound": true, "wake_audio_capture": true, "wake_audio_streaming_version": 3,
 		"openwakeword": true, "wake_detector_selection": true,
 		"nanowakeword": true, "nanowakeword_architectures": []string{"cnn", "gru"},
 		"wake_model_tuning_overrides": true,
@@ -564,6 +569,10 @@ func (c *Client) runOnce(parent context.Context) error {
 	c.connMu.Lock()
 	c.conn = conn
 	c.connMu.Unlock()
+	c.stateMu.Lock()
+	delete(c.settings, "wake_audio_streaming")
+	delete(c.settings, "wake_audio_streaming_version")
+	c.stateMu.Unlock()
 	c.connected.Store(true)
 	c.stateMu.Lock()
 	c.selector = stringValue(ack.Payload["selector"])
@@ -647,20 +656,55 @@ func (c *Client) writer(ctx context.Context, conn *websocket.Conn) error {
 // camera frame. Sat Chat video is a live preview: an old picture is never more
 // important than current speech or an end-call command.
 func (c *Client) nextOutbound(ctx context.Context) (outbound, error) {
-	select {
-	case frame := <-c.out:
-		return frame, nil
-	default:
-	}
-	select {
-	case <-ctx.Done():
-		return outbound{}, ctx.Err()
-	case <-c.ctx.Done():
-		return outbound{}, c.ctx.Err()
-	case frame := <-c.out:
-		return frame, nil
-	case frame := <-c.videoOut:
-		return frame, nil
+	for {
+		select {
+		case <-ctx.Done():
+			return outbound{}, ctx.Err()
+		case <-c.ctx.Done():
+			return outbound{}, c.ctx.Err()
+		default:
+		}
+		select {
+		case frame := <-c.out:
+			return frame, nil
+		default:
+		}
+		if frame, ok := c.nextWakeAudio(time.Now()); ok {
+			return frame, nil
+		}
+		c.wakeStreams.Lock()
+		pending := len(c.wakeStreams.jobs) > 0
+		c.wakeStreams.Unlock()
+		var tick <-chan time.Time
+		var timer *time.Timer
+		if pending {
+			timer = time.NewTimer(20 * time.Millisecond)
+			tick = timer.C
+		}
+		var frame outbound
+		var err error
+		ready := false
+		select {
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-c.ctx.Done():
+			err = c.ctx.Err()
+		case frame = <-c.out:
+			ready = true
+		case frame = <-c.videoOut:
+			ready = true
+		case <-c.wakeStreamReady:
+		case <-tick:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+		if err != nil {
+			return outbound{}, err
+		}
+		if ready {
+			return frame, nil
+		}
 	}
 }
 
@@ -701,6 +745,10 @@ func (c *Client) heartbeat(ctx context.Context) error {
 
 func (c *Client) markDisconnected(error) {
 	c.connected.Store(false)
+	c.wakeStreams.Lock()
+	c.wakeStreams.jobs = nil
+	c.wakeStreams.idleSince = time.Time{}
+	c.wakeStreams.Unlock()
 	c.stopCameraStream()
 	if c.setSatChatActive(false) {
 		if hook := c.hooks.SatChatState; hook != nil {
@@ -787,6 +835,9 @@ func (c *Client) sendTelemetryJSON(messageType string, payload map[string]any) b
 }
 
 func (c *Client) sendBinary(data []byte) bool {
+	c.wakeStreams.Lock()
+	c.wakeStreams.idleSince = time.Now()
+	c.wakeStreams.Unlock()
 	if !c.connected.Load() || len(data) == 0 {
 		return false
 	}

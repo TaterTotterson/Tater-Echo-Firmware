@@ -2,18 +2,18 @@
   "type": "open_wake_word",
   "model_name": "hey_tater",
   "phrase": "hey tater",
-  "created_at": "2026-10-23T00:25:15.753753+00:00",
-  "synced_at": "2026-10-23T01:19:00.611222+00:00",
-  "trainer_revision": "62952216d152a4d4c09f2f4ed7acde74e5d6a57a",
+  "created_at": "2026-11-28T17:24:10.439765+00:00",
+  "synced_at": "2026-11-28T17:48:47.527501+00:00",
+  "trainer_revision": "4bfce98b8dc27b197f149243d99621f1c6d75314",
   "artifacts": {
     "onnx": {
       "file": "hey_tater.oww.onnx",
-      "sha256": "0ec781670585a362e852c4fb0b5072bf454c8d9c3e3fca3639c5a6a2c892c864",
+      "sha256": "fa829302b568eb19e0dacb6ca3cc5b5701ba46145b826abb7d8f9490bfa4df67",
       "size_bytes": 415224
     }
   },
-  "recommended_threshold": 0.92,
-  "recommended_patience": 5,
+  "recommended_threshold": 0.99,
+  "recommended_patience": 4,
   "recommended_confirmation_threshold": 0.99,
   "recommended_confirmation_patience": 2,
   "confirmation_required": true,

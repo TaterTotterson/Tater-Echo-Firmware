@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/persist"
 )
 
 // statePath persists mute state across reboots and OTA restarts. It lives
@@ -78,22 +80,13 @@ func previousStatePaths(current string) []string {
 // saveDeviceState writes the state atomically (write-then-rename, so a power
 // cut mid-write can't leave a truncated file). Called on every mute toggle —
 // rare enough that a synchronous flash write needs no debounce.
-func saveDeviceState(path string, st deviceState) {
-	data, err := json.Marshal(st)
+func saveDeviceState(path string, state deviceState) {
+	data, err := json.Marshal(state)
 	if err != nil {
 		log.Printf("[state] marshal failed: %v", err)
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		log.Printf("[state] mkdir failed: %v", err)
-		return
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		log.Printf("[state] write failed: %v", err)
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		log.Printf("[state] rename failed: %v", err)
+	if err := persist.WriteFile(path, data, 0644); err != nil {
+		log.Printf("[state] save failed: %v", err)
 	}
 }

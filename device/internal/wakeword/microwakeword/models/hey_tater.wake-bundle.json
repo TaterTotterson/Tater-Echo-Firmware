@@ -4,7 +4,7 @@
   "wake_word": "hey tater",
   "key": "hey_tater",
   "created_at": "2026-10-17T20:55:20.277533+00:00",
-  "updated_at": "2026-11-07T03:16:37.198525+00:00",
+  "updated_at": "2026-11-28T20:26:28.976057+00:00",
   "micro_wake_word": {
     "type": "micro",
     "wake_word": "hey tater",
@@ -20,7 +20,7 @@
     "quantization": "int8",
     "sample_rate": 16000,
     "micro": {
-      "probability_cutoff": 0.95,
+      "probability_cutoff": 0.97,
       "sliding_window_size": 5,
       "feature_step_size": 10,
       "tensor_arena_size": 30000,
@@ -28,9 +28,9 @@
     },
     "tater_native": {
       "format_version": 1,
-      "wake_threshold": 0.95,
+      "wake_threshold": 0.97,
       "wake_sliding_window": 5,
-      "close_miss_threshold": 0.78,
+      "close_miss_threshold": 0.8,
       "frontend": {
         "name": "tflm_microfrontend",
         "sample_rate": 16000,
@@ -48,35 +48,37 @@
     },
     "calibration": {
       "target_false_accepts_per_hour": 0.25,
-      "selected_false_accepts_per_hour_limit": 0.25,
-      "recall": 0.9915,
-      "false_accepts_per_hour": 0.103409,
+      "selected_false_accepts_per_hour_limit": 0.75,
+      "recall": 0.97192,
+      "false_accepts_per_hour": 0.310226,
       "ambient_hours": 9.670378,
       "positive_dataset": "validation",
       "ambient_dataset": "validation_ambient",
-      "positive_tracks": 50000,
+      "positive_tracks": 41240,
       "ambient_tracks": 4,
-      "generated_at": "2026-10-23T00:17:13.054965+00:00"
+      "near_miss_false_accept_rate": 0.09765625,
+      "near_miss_tracks": 256,
+      "generated_at": "2026-11-28T17:24:00.901460+00:00"
     },
-    "model_sha256": "21af61cdaaa50d84d72f610814112fd0ab437af09f2577fa2c2ec5f02cf026f5",
+    "model_sha256": "2bcd307f5c510b5692c5952360b34d611eae6c0753def4cdfd92e26e4d0d562f",
     "model_size_bytes": 137984
   },
   "open_wake_word": {
     "type": "open_wake_word",
     "model_name": "hey_tater",
     "phrase": "hey tater",
-    "created_at": "2026-10-23T00:25:15.753753+00:00",
-    "synced_at": "2026-10-23T01:19:00.611222+00:00",
-    "trainer_revision": "62952216d152a4d4c09f2f4ed7acde74e5d6a57a",
+    "created_at": "2026-11-28T17:24:10.439765+00:00",
+    "synced_at": "2026-11-28T17:48:47.527501+00:00",
+    "trainer_revision": "4bfce98b8dc27b197f149243d99621f1c6d75314",
     "artifacts": {
       "onnx": {
         "file": "hey_tater.oww.onnx",
-        "sha256": "0ec781670585a362e852c4fb0b5072bf454c8d9c3e3fca3639c5a6a2c892c864",
+        "sha256": "fa829302b568eb19e0dacb6ca3cc5b5701ba46145b826abb7d8f9490bfa4df67",
         "size_bytes": 415224
       }
     },
-    "recommended_threshold": 0.92,
-    "recommended_patience": 5,
+    "recommended_threshold": 0.99,
+    "recommended_patience": 4,
     "recommended_confirmation_threshold": 0.99,
     "recommended_confirmation_patience": 2,
     "confirmation_required": true,
@@ -91,8 +93,8 @@
         "type": "nano_wake_word",
         "name": "hey_tater",
         "phrase": "hey tater",
-        "created_at": "2026-10-23T01:20:58.440537+00:00",
-        "synced_at": "2026-10-23T01:35:37.177008+00:00",
+        "created_at": "2026-11-28T17:50:46.931129+00:00",
+        "synced_at": "2026-11-28T19:07:37.626932+00:00",
         "model_type": "cnn",
         "architecture": "cnn",
         "steps": 50000,
@@ -100,13 +102,13 @@
         "hard_negative_samples": 3000,
         "quality_retries_used": 0,
         "model": "hey_tater.nww.cnn.onnx",
-        "model_sha256": "7c668acde17f64ac11f0479042c6994d076ba61ec3cfd2e2a12bf311094feeb8",
+        "model_sha256": "a0ae4695e47134c35092a38cd9d79c0eeb9bd8e420f81cc720898783c0951e51",
         "model_size_bytes": 1695949,
         "recommended_threshold": 0.99,
         "recommended_patience": 2,
         "quality_summary": {
-          "recall": 0.984,
-          "negative_rate": 0.012,
+          "recall": 0.962,
+          "negative_rate": 0.022,
           "positive_count": 500,
           "negative_count": 500,
           "sample_partition": 0
@@ -121,8 +123,8 @@
       "gru": {
         "name": "hey_tater",
         "phrase": "hey tater",
-        "created_at": "2026-10-23T01:35:46.515994+00:00",
-        "synced_at": "2026-10-23T01:56:59.821039+00:00",
+        "created_at": "2026-11-28T19:07:46.863632+00:00",
+        "synced_at": "2026-11-28T20:26:28.912962+00:00",
         "model_type": "gru",
         "architecture": "gru",
         "steps": 50000,
@@ -132,8 +134,8 @@
         "recommended_threshold": 0.98,
         "recommended_patience": 2,
         "quality_summary": {
-          "recall": 0.986,
-          "negative_rate": 0.02,
+          "recall": 0.98,
+          "negative_rate": 0.014,
           "positive_count": 500,
           "negative_count": 500,
           "sample_partition": 0
@@ -146,30 +148,21 @@
         "quality_status": "passed",
         "type": "nano_wake_word",
         "model": "hey_tater.nww.gru.onnx",
-        "model_sha256": "d42b84c6caab5fa896db5d81a75c66219dc43b7fb64b7aaca6799c8305949585",
+        "model_sha256": "b63f28c26093922e5441556978e0fb434ec292c4f25fa96e27cacec147a1b664",
         "model_size_bytes": 863534
       }
     }
   },
   "wake_boundary": {
-    "threshold": 0.82,
-    "tensor_arena_size": 65536,
-    "training_strategy": "endpoint_hard_negative_v1",
-    "quality_summary": {
-      "recall": 0.95998,
-      "false_accepts_per_hour": 0.620446,
-      "ambient_hours": 9.670467
-    },
     "type": "wake_word_end",
     "model": "hey_tater.boundary.tflite",
-    "model_sha256": "75e3e5886be64ce67be15a75197a01dfce2e9136a2a26f455d82cc7ac92c2991",
+    "model_sha256": "21a7a32fd675c1b8a92725ea90ce717bd0b9f4213ccd9e587357daa43f8a2374",
     "model_size_bytes": 137984,
     "model_format": "tflite_stream_state_internal_quant",
     "quantization": "int8",
     "sample_rate": 16000,
-    "search_before_ms": 700,
-    "search_after_ms": 120,
-    "endpoint_offset_ms": 0,
+    "threshold": 0.64,
+    "tensor_arena_size": 65536,
     "frontend": {
       "name": "tflm_microfrontend",
       "sample_rate": 16000,
@@ -179,6 +172,16 @@
       "input_feature_frames": 2,
       "lower_band_limit": 125.0,
       "upper_band_limit": 7500.0
+    },
+    "search_before_ms": 700,
+    "search_after_ms": 120,
+    "endpoint_offset_ms": 0,
+    "training_strategy": "endpoint_hard_negative_v1",
+    "quality_summary": {
+      "recall": 0.971629,
+      "false_accepts_per_hour": 0.620446,
+      "ambient_hours": 9.670467,
+      "near_miss_false_accept_rate": null
     }
   }
 }
