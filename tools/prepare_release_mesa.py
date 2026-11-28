@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from urllib import request
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -22,6 +23,7 @@ SOURCES = {
     'probes/mt8163-gpu/athena-mesa-packages.json': '47a2897809587b022f6970ee05334c30e27b0392f63cb2b3c484bf74cdc9cf77',
 }
 PACKAGE_BASE = 'https://dl-cdn.alpinelinux.org/alpine/v3.21/main/armv7/'
+PACKAGE_FALLBACK_BASE = 'https://github.com/TaterTotterson/Tater-Echo-Hardware/releases/download/v1.0.0/'
 MAX_PACKAGE = 128 * 1024 * 1024
 
 
@@ -55,7 +57,16 @@ def fetch_packages(source: Path, output: Path) -> None:
         name, expected = item
         if '/' in name or not name.endswith('.apk'):
             raise ValueError('unsafe package name')
-        with request.urlopen(PACKAGE_BASE+name, timeout=60) as response:
+        try:
+            response = request.urlopen(PACKAGE_BASE+name, timeout=60)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            # Alpine removes superseded revisions from its live mirror. The
+            # fallback preserves the exact signed APKs from this pinned recipe;
+            # hashes and the original APK signature checks remain mandatory.
+            response = request.urlopen(PACKAGE_FALLBACK_BASE+name, timeout=60)
+        with response:
             if not response.geturl().startswith('https://'):
                 raise ValueError('package redirect must remain HTTPS')
             data = response.read(MAX_PACKAGE+1)

@@ -1,6 +1,6 @@
 # Changelog
 
-## v5.0.6
+## v5.0.7
 
 ### Reproducible runtime bootstrap
 
@@ -8,6 +8,10 @@
   verifying its SHA-256 and the required operator fingerprint. Bundle the exact
   MIT-licensed C API header with its pinned checksum so cold release builds do
   not depend on the unavailable upstream bootstrap downloads.
+
+- Restore superseded Athena Mesa package revisions from a public mirror of the
+  original signed APKs. Keep the pinned recipe, per-package hashes, signature
+  verification and graphics stack unchanged.
 
 ### Updated Hey Tater and wake-audio transport
 
