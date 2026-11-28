@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -73,10 +74,14 @@ class BuildScriptTests(unittest.TestCase):
 
     def test_linux_armv7_onnxruntime_uses_verified_release_seed(self) -> None:
         script = ORT_BUILD_SCRIPT.read_text(encoding="utf-8")
-        self.assertIn("tater-echo-checkers-v2.2.0-onnxruntime.so", script)
-        self.assertIn("a0954d59f1f99ae7d3d8823dadf8acf63f2044d8b7bca838edf2e454f9325941", script)
+        self.assertIn("tater-echo-checkers-v5.0.4-onnxruntime.so", script)
+        self.assertIn("50caf3d8494a6277d58f3a8ae6742b3a8bfc46a5989da2437144b808b0b4f2b2", script)
         self.assertIn("f4047359e0dbf2078fff0e88bfb806de3c2b8891a895ac0dffdc3dfcb8bb489b", script)
         self.assertIn("TATER_ORT_FORCE_SOURCE_BUILD", script)
+        self.assertEqual(
+            hashlib.sha256((ROOT / "device/onnxruntime/include/onnxruntime_c_api.h").read_bytes()).hexdigest(),
+            "f4047359e0dbf2078fff0e88bfb806de3c2b8891a895ac0dffdc3dfcb8bb489b",
+        )
 
     def test_release_reuses_only_validated_compatible_onnxruntime_caches(self) -> None:
         script = ORT_BUILD_SCRIPT.read_text(encoding="utf-8")

@@ -1,6 +1,13 @@
 # Changelog
 
-## v5.0.5
+## v5.0.6
+
+### Reproducible runtime bootstrap
+
+- Restore the operator-compatible ONNX Runtime already published with v5.0.4,
+  verifying its SHA-256 and the required operator fingerprint. Bundle the exact
+  MIT-licensed C API header with its pinned checksum so cold release builds do
+  not depend on the unavailable upstream bootstrap downloads.
 
 ### Updated Hey Tater and wake-audio transport
 

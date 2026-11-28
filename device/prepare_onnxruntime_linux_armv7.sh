@@ -28,13 +28,12 @@ operators_stamp=$work/.required-operators-sha256
 # The builder digest pins Go, Alpine, compilers, CMake, Python and every APK.
 image=${TATER_FIRMWARE_BUILDER_IMAGE:-$(python3 "$repo/tools/platform_lock.py" builder-reference)}
 build_jobs=${TATER_ORT_BUILD_JOBS:-2}
-seed_runtime_url=https://github.com/TaterTotterson/Tater-Echo-Firmware/releases/download/v2.2.0/tater-echo-checkers-v2.2.0-onnxruntime.so
-seed_runtime_sha=a0954d59f1f99ae7d3d8823dadf8acf63f2044d8b7bca838edf2e454f9325941
-# The v2.2.0 seed predates NanoWakeWord's CNN/GRU operators. It is safe only
-# while the required-operator set still exactly matches the one it was built
-# from; otherwise build a new minimal runtime from source.
-seed_operators_sha=3059fc41e95b88b52a0750fc55102ce7ad3906bb672a9a432557a043f2a23b96
-seed_header_url=https://raw.githubusercontent.com/microsoft/onnxruntime/v1.19.2/include/onnxruntime/core/session/onnxruntime_c_api.h
+seed_runtime_url=https://github.com/TaterTotterson/Tater-Echo-Firmware/releases/download/v5.0.4/tater-echo-checkers-v5.0.4-onnxruntime.so
+seed_runtime_sha=50caf3d8494a6277d58f3a8ae6742b3a8bfc46a5989da2437144b808b0b4f2b2
+# The v5.0.4 seed includes the shared MWW/OWW/NanoWakeWord operator set.
+# Accept it only while the required operators match its verified build.
+seed_operators_sha=8984c03138683dfaa10fa52dfd134d89d7b358155f6f8c9dfcf1f8d736ca8648
+seed_header=$script_dir/onnxruntime/include/onnxruntime_c_api.h
 seed_header_sha=f4047359e0dbf2078fff0e88bfb806de3c2b8891a895ac0dffdc3dfcb8bb489b
 
 sha256_file() {
@@ -103,8 +102,8 @@ fi
 if [ "${TATER_ORT_FORCE_SOURCE_BUILD:-0}" != 1 ] && [ "$operators_sha" = "$seed_operators_sha" ]; then
     echo "Restoring Tater's verified Linux ARMv7 ONNX Runtime release seed..."
     if download_verified "$seed_runtime_url" "$output" "$seed_runtime_sha" "ONNX Runtime" && \
-            download_verified "$seed_header_url" "$header_dir/onnxruntime_c_api.h" \
-                "$seed_header_sha" "ONNX Runtime header"; then
+            [ "$(sha256_file "$seed_header")" = "$seed_header_sha" ]; then
+        install -m 0644 "$seed_header" "$header_dir/onnxruntime_c_api.h"
         chmod 0755 "$output"
         chmod 0644 "$header_dir/onnxruntime_c_api.h"
         echo "$operators_sha" > "$operators_stamp"
