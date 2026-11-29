@@ -161,6 +161,7 @@ func TestManifestValidationRejectsUnsupportedPackages(t *testing.T) {
 		{"empty wake word", func(m *Manifest) { m.WakeWord = " " }, "wake_word"},
 		{"path traversal", func(m *Manifest) { m.Model = "../hey.tflite" }, "bare filename"},
 		{"windows path", func(m *Manifest) { m.Model = `dir\\hey.tflite` }, "bare filename"},
+		{"remote URL in local package", func(m *Manifest) { m.Model = "https://models.test/hey.tflite" }, "bare filename"},
 		{"wrong extension", func(m *Manifest) { m.Model = "hey.onnx" }, ".tflite"},
 		{"wrong sample rate", func(m *Manifest) { m.SampleRate = 8000 }, "sample_rate"},
 		{"wrong format", func(m *Manifest) { m.ModelFormat = "tflite" }, "model_format"},

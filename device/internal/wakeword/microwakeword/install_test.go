@@ -1,6 +1,7 @@
 package microwakeword
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +78,129 @@ func TestInstallPackageURLDownloadsValidatedAtomicPackage(t *testing.T) {
 	}
 }
 
+func TestInstallPackageURLResolvesRemoteModelReferences(t *testing.T) {
+	const manifestPath = "/api/wake_word_library/hey_jarvis/manifest.json"
+	const modelPath = "/api/wake_word_library/hey_jarvis/runs/20261124T054546_527801_0000-full/artifacts/hey_jarvis.tflite"
+	modelBody := []byte{8, 0, 0, 0, 'T', 'F', 'L', '3', 1, 2, 3, 4}
+	for _, reference := range []string{
+		"absolute", "relative", "root relative", "redirected manifest",
+	} {
+		t.Run(reference, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("TATER_MWW_DIR", dir)
+			manifest := mustManifest(t)
+			manifest.WakeWord = "hey jarvis"
+			manifest.Label = "Hey Jarvis"
+			modelRequests := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/wake.json":
+					http.Redirect(w, r, manifestPath, http.StatusFound)
+				case manifestPath:
+					_ = json.NewEncoder(w).Encode(manifest)
+				case modelPath:
+					modelRequests++
+					if got := r.URL.Query().Get("token"); got != "model-token" {
+						t.Errorf("model token = %q", got)
+					}
+					_, _ = w.Write(modelBody)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			manifestURL := server.URL + manifestPath
+			switch reference {
+			case "absolute":
+				manifest.Model = server.URL + modelPath + "?token=model-token"
+			case "root relative":
+				manifest.Model = modelPath + "?token=model-token"
+			default:
+				manifest.Model = "runs/20261124T054546_527801_0000-full/artifacts/hey_jarvis.tflite?token=model-token"
+				if reference == "redirected manifest" {
+					manifestURL = server.URL + "/wake.json"
+				}
+			}
+			packageName, err := InstallPackageURL(context.Background(), manifestURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed, err := ReadPackageManifest(packageName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if installed.Model != packageName+".tflite" || installed.WakeWord != manifest.WakeWord || installed.Micro != manifest.Micro {
+				t.Fatalf("installed manifest = %+v", installed)
+			}
+			model, err := os.ReadFile(filepath.Join(dir, installed.Model))
+			if err != nil || !bytes.Equal(model, modelBody) {
+				t.Fatalf("installed model = %x, %v", model, err)
+			}
+			if modelRequests != 1 {
+				t.Fatalf("model requests = %d, want 1", modelRequests)
+			}
+			server.Close()
+			if _, err := InstallPackageURL(context.Background(), manifestURL); err != nil {
+				t.Fatalf("cached package required network: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallPackageURLRejectsInvalidRemotePackages(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		model      string
+		sampleRate int
+		modelBody  []byte
+		trailing   string
+		want       string
+	}{
+		{name: "local file URL", model: "file:///tmp/wake.tflite", want: "http:// or https://"},
+		{name: "unsupported scheme", model: "ftp://models.test/wake.tflite", want: "http:// or https://"},
+		{name: "invalid URL", model: "https://models.test/%zz.tflite", want: "invalid model URL"},
+		{name: "wrong extension", model: "https://models.test/wake.onnx", want: ".tflite"},
+		{name: "incompatible audio", model: "/wake.tflite", sampleRate: 8000, want: "sample_rate"},
+		{name: "invalid model bytes", model: "/wake.tflite", modelBody: []byte("not a model"), want: "not a TFLite"},
+		{name: "trailing JSON", model: "/wake.tflite", trailing: "{}", want: "multiple JSON values"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("TATER_MWW_DIR", dir)
+			manifest := mustManifest(t)
+			manifest.Model = tc.model
+			if tc.sampleRate != 0 {
+				manifest.SampleRate = tc.sampleRate
+			}
+			raw, err := json.Marshal(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/wake.json" {
+					_, _ = w.Write(append(raw, tc.trailing...))
+					return
+				}
+				if r.URL.Path == "/wake.tflite" && tc.modelBody != nil {
+					_, _ = w.Write(tc.modelBody)
+					return
+				}
+				t.Errorf("unexpected download: %s", r.URL)
+				http.NotFound(w, r)
+			}))
+			defer server.Close()
+			_, err = InstallPackageURL(context.Background(), server.URL+"/wake.json")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("install error = %v, want %q", err, tc.want)
+			}
+			files, err := os.ReadDir(dir)
+			if err != nil || len(files) != 0 {
+				t.Fatalf("invalid package left files: %v, %v", files, err)
+			}
+		})
+	}
+}
+
 func TestInstallPackageURLRevisionRefreshesStableURL(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TATER_MWW_DIR", dir)
@@ -137,7 +262,9 @@ func TestInstallPackageURLInstallsVerifiedOWWCompanion(t *testing.T) {
 	if err := json.Unmarshal(manifestBody, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	manifest["model"] = "wake.tflite"
+	// The bundle hash covers the published URL reference, before the installer
+	// replaces it with a cache filename.
+	manifest["model"] = "/wake.tflite"
 	manifestBody, _ = json.Marshal(manifest)
 	modelBody := []byte{8, 0, 0, 0, 'T', 'F', 'L', '3', 1, 2, 3, 4}
 	metadataBody := []byte("{\"format\":\"openwakeword\"}\n")

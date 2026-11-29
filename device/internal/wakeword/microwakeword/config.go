@@ -93,6 +93,20 @@ type RuntimeSettings struct {
 
 // ParseManifest decodes and validates exactly one JSON manifest.
 func ParseManifest(raw []byte) (Manifest, error) {
+	m, err := decodeManifest(raw)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if err := m.Validate(); err != nil {
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+// decodeManifest applies compatibility defaults without requiring a local model
+// filename. The downloader resolves the published model URL and replaces it with
+// a cache filename before calling Validate; local packages use ParseManifest.
+func decodeManifest(raw []byte) (Manifest, error) {
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if err := dec.Decode(&m); err != nil {
@@ -106,9 +120,6 @@ func ParseManifest(raw []byte) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("microwakeword: trailing manifest data: %w", err)
 	}
 	if err := m.resolveCompatibilityDefaults(); err != nil {
-		return Manifest{}, err
-	}
-	if err := m.Validate(); err != nil {
 		return Manifest{}, err
 	}
 	return m, nil

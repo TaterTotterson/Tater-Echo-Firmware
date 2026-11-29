@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -86,9 +87,10 @@ func setCompanionInstallError(packageName string, err error) {
 }
 
 // InstallPackageURL downloads and validates a Tater/ESPHome microWakeWord
-// manifest plus its relative model into PackageDir. The URL-derived package
-// name is stable, path traversal is rejected by ParseManifest, and both files
-// become visible only through atomic renames.
+// manifest plus its HTTP(S) model into PackageDir. Model references may be
+// absolute or relative to the final manifest URL. The URL-derived package name
+// is stable, the installed manifest uses a local filename, and both files become
+// visible only through atomic renames.
 func InstallPackageURL(parent context.Context, manifestURL string) (string, error) {
 	return InstallPackageURLRevision(parent, manifestURL, "")
 }
@@ -123,7 +125,7 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 		return "", err
 	}
 	publishedManifestBody := append([]byte(nil), manifestBody...)
-	manifest, err := ParseManifest(manifestBody)
+	manifest, err := decodeManifest(manifestBody)
 	if err != nil {
 		return "", err
 	}
@@ -135,6 +137,13 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 	if _, err := validatedHTTPURL(modelURL.String()); err != nil {
 		return "", fmt.Errorf("microwakeword: model %w", err)
 	}
+	if err := validateModelName(path.Base(modelURL.Path)); err != nil {
+		return "", err
+	}
+	manifest.Model = filepath.Base(modelPath)
+	if err := manifest.Validate(); err != nil {
+		return "", err
+	}
 	modelBody, _, err := downloadPackageFile(ctx, client, modelURL.String(), maxModelBytes)
 	if err != nil {
 		return "", err
@@ -142,7 +151,6 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 	if len(modelBody) < 8 || string(modelBody[4:8]) != "TFL3" {
 		return "", fmt.Errorf("microwakeword: downloaded model is not a TFLite FlatBuffer")
 	}
-	manifest.Model = filepath.Base(modelPath)
 	manifestBody, err = json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("microwakeword: encode installed manifest: %w", err)

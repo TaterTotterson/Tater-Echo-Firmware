@@ -1,5 +1,17 @@
 # Changelog
 
+## v5.0.9
+
+- Fix custom microWakeWord installation when a trainer manifest contains a full
+  HTTP(S) model URL, resolving the "model must be a bare filename" error reported
+  for Hey Jarvis in [issue #17](https://github.com/TaterTotterson/Tater-Echo-Firmware/issues/17).
+- Support relative model paths and query parameters, resolving them against the
+  final manifest URL after redirects. Downloaded packages retain local filenames,
+  model/audio validation, and companion-bundle integrity checks.
+- Add regression coverage for trainer URLs, redirects, cached packages, invalid
+  downloads, and companion verification. This is a compatible application OTA
+  for all seven Echo targets on the existing v5 hardware baseline.
+
 ## v5.0.8
 
 - Restore opt-in continuous Bluetooth advertisement scanning, off by default,
