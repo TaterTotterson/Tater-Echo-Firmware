@@ -112,13 +112,20 @@ and the [release validation coverage](docs/echo-5-release-review.md).
   automatic rollback.
 
 
-Bluetooth stays off when unused. Choose **Scan for devices** in Tater or the HA
+Bluetooth stays off when unused unless continuous scanning is enabled. Choose **Scan for devices** in Tater or the HA
 bridge to discover nearby peripherals; discovery times out and pauses during
 voice activity. Opening Bluetooth settings does not start a scan. Active GATT
 connections keep the radio enabled until disconnected, then it powers down
 after a short idle delay. Saved bonds are preserved and do not start scanning.
-Broadcast-only sensors need ongoing listening and are not monitored continuously
-by this on-demand mode. Bluetooth speaker audio is not provided by this proxy.
+Broadcast-only sensors need the opt-in continuous scanning mode. Bluetooth speaker audio is not provided by this proxy.
+
+Continuous Bluetooth scanning is **off by default**. In Tater's global satellite
+settings or the Home Assistant bridge's Voice Defaults, enable **Continuous
+Bluetooth scanning** to receive ongoing BLE sensor broadcasts. Each capable
+satellite can choose **Use global setting**, **On**, or **Off**. Scanning pauses
+during voice activity. Turning it off preserves active GATT connections and
+manual discovery. This does not restore Tater room presence or movement tracking;
+HA integrations can consume the forwarded advertisements independently.
 
 ## USB Ethernet adapters
 

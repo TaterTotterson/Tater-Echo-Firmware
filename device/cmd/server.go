@@ -866,6 +866,7 @@ func main() {
 		nativeCapabilities["ble_gatt"] = false
 		nativeCapabilities["ble_gatt_pairing"] = false
 		nativeCapabilities["ble_on_demand"] = false
+		nativeCapabilities["ble_continuous_scan"] = false
 	}
 	var (
 		satChatVideoMu     sync.Mutex
@@ -1231,6 +1232,18 @@ func main() {
 		},
 		Settings: func(values map[string]any) (map[string]any, error) {
 			applied, err := applyTaterSettings(values, s, canceller, dataClient, nativePlayer)
+			if err == nil && activeGATTEnabled {
+				if value, ok := values["ble_continuous_scan"]; ok {
+					enabled, valid := value.(bool)
+					if !valid {
+						return applied, fmt.Errorf("continuous Bluetooth scanning must be a boolean")
+					}
+					if err = bleDemand.SetContinuous(enabled); err != nil {
+						return applied, err
+					}
+					applied["ble_continuous_scan"] = enabled
+				}
+			}
 			if err == nil {
 				if settingsChangeOutput(values) {
 					pcmSpeaker.SetOutputChain(config.Get().OutputChain())

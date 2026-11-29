@@ -96,6 +96,65 @@ func TestDemandInitiallyOffAndSlotsNeverWakeRadio(t *testing.T) {
 		t.Fatal("unused Bluetooth must stay off")
 	}
 }
+
+func TestContinuousSurvivesDiscoveryAndPausesForVoice(t *testing.T) {
+	d, _, _ := fixtureDemand(t)
+	if err := d.SetContinuous(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Discover(5); err != nil {
+		t.Fatal(err)
+	}
+	d.StopDiscovery()
+	d.mu.Lock()
+	d.idleSince = time.Now().Add(-4 * time.Second)
+	d.mu.Unlock()
+	d.poll()
+	if powered, scan := d.RadioStatus(); !powered || !scan {
+		t.Fatal("continuous listening ended with discovery")
+	}
+	d.SetBusy(true)
+	if powered, scan := d.RadioStatus(); !powered || scan {
+		t.Fatal("voice must pause scanning while retaining controller demand")
+	}
+	d.SetBusy(false)
+	if _, scan := d.RadioStatus(); !scan {
+		t.Fatal("continuous listening did not resume")
+	}
+	d.Reset()
+	if _, scan := d.RadioStatus(); scan {
+		t.Fatal("controller disconnect retained continuous listening")
+	}
+}
+
+func TestContinuousOffPreservesDiscoveryAndConnectedDevice(t *testing.T) {
+	d, m, r := fixtureDemand(t)
+	if err := d.SetContinuous(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Discover(5); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetContinuous(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, scan := d.RadioStatus(); !scan {
+		t.Fatal("disabling continuous ended manual discovery")
+	}
+	if _, err := d.Connect("aa:bb:cc:dd:ee:ff", 1); err != nil {
+		t.Fatal(err)
+	}
+	d.StopDiscovery()
+	d.mu.Lock()
+	d.idleSince = time.Now().Add(-4 * time.Second)
+	d.mu.Unlock()
+	d.poll()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.scan || !r.power || len(m.Connected()) != 1 {
+		t.Fatal("continuous off dropped the active link")
+	}
+}
 func TestDemandScanExpiryDoesNotDropActiveLink(t *testing.T) {
 	d, m, r := fixtureDemand(t)
 	if _, err := d.Connect("aa:bb:cc:dd:ee:ff", 1); err != nil {

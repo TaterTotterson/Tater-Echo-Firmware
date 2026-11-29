@@ -1,5 +1,15 @@
 # Changelog
 
+## v5.0.8
+
+- Restore opt-in continuous Bluetooth advertisement scanning, off by default,
+  with voice-activity pauses and preserved manual discovery/GATT connections.
+- Advertise continuous-scanning support to updated controllers and restore the
+  preference after reconnect. Disconnection cancels continuous demand; disabling
+  the preference preserves active links, discovery and saved bonds.
+- Keep room presence and movement tracking removed. This is an application OTA
+  for the existing v5 hardware baseline. Physical BLE/voice testing remains pending.
+
 ## v5.0.7
 
 ### Reproducible runtime bootstrap

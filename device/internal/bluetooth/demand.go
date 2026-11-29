@@ -20,6 +20,7 @@ type DemandManager struct {
 	mu         sync.Mutex
 	operations int
 	until      time.Time
+	continuous bool
 	idleSince  time.Time
 	powered    atomic.Bool
 	busy       atomic.Bool
@@ -51,6 +52,27 @@ func NewDemandManager(base GATTManager, scanner DemandScanner) *DemandManager {
 	return d
 }
 func (d *DemandManager) SetBusy(busy bool) { d.busy.Store(busy); d.poll() }
+
+// SetContinuous restores the existing advertisement scanner without changing
+// discovery leases or active GATT links. Controller settings own this opt-in.
+func (d *DemandManager) SetContinuous(enabled bool) error {
+	epoch := d.epoch.Load()
+	if enabled {
+		if err := d.begin(); err != nil {
+			return err
+		}
+		defer d.end()
+	}
+	d.mu.Lock()
+	if d.closed.Load() || d.epoch.Load() != epoch {
+		d.mu.Unlock()
+		return ErrDisconnected
+	}
+	d.continuous = enabled
+	d.mu.Unlock()
+	d.poll()
+	return nil
+}
 func (d *DemandManager) power(on bool) error {
 	if on == d.powered.Load() {
 		return nil
@@ -101,7 +123,7 @@ func (d *DemandManager) end() {
 func (d *DemandManager) poll() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	discovering := time.Now().Before(d.until)
+	discovering := d.continuous || time.Now().Before(d.until)
 	d.scanner.SetScanning(discovering && !d.busy.Load())
 	if !d.powered.Load() || discovering || d.operations > 0 || len(d.base.Connected()) > 0 {
 		d.idleSince = time.Time{}
@@ -136,6 +158,9 @@ func (d *DemandManager) Discover(seconds int) error {
 func (d *DemandManager) StopDiscovery() { d.mu.Lock(); d.until = time.Time{}; d.mu.Unlock(); d.poll() }
 func (d *DemandManager) Reset() {
 	d.epoch.Add(1)
+	d.mu.Lock()
+	d.continuous = false
+	d.mu.Unlock()
 	d.StopDiscovery()
 	for _, addr := range d.base.Connected() {
 		_ = d.base.Disconnect(addr)
@@ -195,5 +220,5 @@ func (d *DemandManager) Close() {
 func (d *DemandManager) RadioStatus() (bool, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.powered.Load(), time.Now().Before(d.until) && !d.busy.Load()
+	return d.powered.Load(), (d.continuous || time.Now().Before(d.until)) && !d.busy.Load()
 }
