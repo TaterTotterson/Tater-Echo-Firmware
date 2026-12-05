@@ -679,6 +679,12 @@ Supported Echo satellites also rely on R0rt1z2's amonet and saiyaku bootloader
 unlock and recovery work for device preparation and installation, documented in the
 [Amazon Echo development forum](https://xdaforums.com/f/amazon-echo.6148/).
 
+The on-device wake verifier uses a compressed int8 adaptation of Michael Hansen
+and Rhasspy's U.S. English Kaldi acoustic model. Tater supplies the speaker
+adapter and phrase-specific verifier profiles.
+[Upstream acoustic model](https://github.com/rhasspy/en-us_kaldi-rhasspy) ·
+[Retained Rhasspy MIT license](device/internal/wakeword/microwakeword/native/room_verifier/LICENSE-Rhasspy.txt)
+
 Tater-owned portions of Tater Echo Firmware are licensed under the
 [GNU Affero General Public License v3](LICENSE), matching Tater. Third-party
 components retain their original terms, recorded in [`NOTICE.md`](NOTICE.md)

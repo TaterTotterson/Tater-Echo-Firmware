@@ -85,3 +85,11 @@ AGPL v3 license.
 The timer-stop model is published by Kevin Ahrendt and pinned from the
 Tater-Wake-Words model collection. Its publisher metadata remains in
 `device/internal/wakeword/microwakeword/models/stop.json`.
+
+The on-device wake verifier bundles an int8 TensorFlow Lite adaptation of
+Michael Hansen and Rhasspy's U.S. English Kaldi acoustic model as
+`device/internal/wakeword/microwakeword/models/acoustic.tflite`. Tater fitted
+and quantized the accompanying speaker-adaptation coefficients in
+`adapter.bin`.
+[Upstream acoustic model](https://github.com/rhasspy/en-us_kaldi-rhasspy) ·
+[Retained Rhasspy MIT notice](device/internal/wakeword/microwakeword/native/room_verifier/LICENSE-Rhasspy.txt)
