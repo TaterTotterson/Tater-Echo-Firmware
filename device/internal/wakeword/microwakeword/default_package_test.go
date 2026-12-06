@@ -54,7 +54,7 @@ func TestEnsureEmbeddedDefaultPackageInstallsPairedModelsAndRepairsDamage(t *tes
 		patience  int
 	}{
 		"cnn": {threshold: 0.99, patience: 2},
-		"gru": {threshold: 0.98, patience: 2},
+		"gru": {threshold: 0.99, patience: 2},
 	}
 	for _, architecture := range []string{"cnn", "gru"} {
 		variant, _, err := nanoVariant(bundle, architecture)
@@ -65,7 +65,7 @@ func TestEnsureEmbeddedDefaultPackageInstallsPairedModelsAndRepairsDamage(t *tes
 				architecture, variant, cachedNanoValid(DefaultPackage, architecture), err)
 		}
 	}
-	if !BoundaryReady(DefaultPackage) || bundle.WakeBoundary.Threshold != 0.64 {
+	if !BoundaryReady(DefaultPackage) || bundle.WakeBoundary.Threshold != 0.60 {
 		t.Fatalf("embedded boundary ready=%v settings=%+v", BoundaryReady(DefaultPackage), bundle.WakeBoundary)
 	}
 	updated, err = EnsureEmbeddedDefaultPackage()

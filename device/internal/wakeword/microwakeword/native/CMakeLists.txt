@@ -252,7 +252,12 @@ set_target_properties(tater_mww_engine PROPERTIES
   VISIBILITY_INLINES_HIDDEN YES
 )
 
-add_library(tater_microwakeword SHARED c_api.cc)
+add_library(tater_microwakeword SHARED
+  c_api.cc
+  room_verifier/frontend.cc
+  room_verifier/decoder.cc
+  room_verifier/runtime.cc
+)
 target_include_directories(tater_microwakeword PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(tater_microwakeword PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(tater_microwakeword PRIVATE tater_mww_engine)

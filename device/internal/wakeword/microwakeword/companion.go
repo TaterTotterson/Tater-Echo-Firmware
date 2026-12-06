@@ -59,6 +59,7 @@ type BundleMicroWakeWord struct {
 	Model          string `json:"model"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	ModelSHA256    string `json:"model_sha256"`
+	ModelSizeBytes int64  `json:"model_size_bytes"`
 }
 
 type BundleOpenWakeWord struct {
@@ -104,6 +105,16 @@ type BundleWakeBoundary struct {
 	EndpointOffsetMS int            `json:"endpoint_offset_ms"`
 }
 
+type BundleWakeVerifier struct {
+	Type           string `json:"type"`
+	Version        int    `json:"version"`
+	Model          string `json:"model"`
+	ModelSHA256    string `json:"model_sha256"`
+	ModelSizeBytes int64  `json:"model_size_bytes"`
+	DetectorSHA256 string `json:"detector_sha256"`
+	AcousticSHA256 string `json:"acoustic_sha256"`
+}
+
 type WakeBundle struct {
 	SchemaVersion int                 `json:"schema_version"`
 	Type          string              `json:"type"`
@@ -113,13 +124,18 @@ type WakeBundle struct {
 	OpenWakeWord  BundleOpenWakeWord  `json:"open_wake_word"`
 	NanoWakeWord  BundleNanoWakeWord  `json:"nano_wake_word"`
 	WakeBoundary  BundleWakeBoundary  `json:"wake_boundary"`
+	WakeVerifier  BundleWakeVerifier  `json:"wake_verifier,omitzero"`
 }
 
 func ParseWakeBundle(raw []byte) (WakeBundle, error) {
-	var bundle WakeBundle
-	if err := json.Unmarshal(raw, &bundle); err != nil {
+	var document struct {
+		WakeBundle
+		OptionalVerifier json.RawMessage `json:"wake_verifier"`
+	}
+	if err := json.Unmarshal(raw, &document); err != nil {
 		return WakeBundle{}, fmt.Errorf("microwakeword: decode wake bundle: %w", err)
 	}
+	bundle := document.WakeBundle
 	if bundle.SchemaVersion < 1 || bundle.SchemaVersion > 4 || bundle.Type != "tater_wake_word_bundle" {
 		return WakeBundle{}, fmt.Errorf("microwakeword: unsupported wake bundle schema")
 	}
@@ -246,6 +262,18 @@ func ParseWakeBundle(raw []byte) (WakeBundle, error) {
 		if err := probe.Validate(); err != nil {
 			return WakeBundle{}, fmt.Errorf("microwakeword: invalid wake boundary runtime: %w", err)
 		}
+	}
+	// A malformed optional verifier must leave a valid detector usable.
+	var verifier BundleWakeVerifier
+	if bundle.SchemaVersion == 4 && len(document.OptionalVerifier) > 0 &&
+		json.Unmarshal(document.OptionalVerifier, &verifier) == nil &&
+		verifier.Type == "phone_path_verifier" && verifier.Version == 1 &&
+		verifier.ModelSizeBytes > 0 && verifier.ModelSizeBytes <= maxVerifierProfileBytes &&
+		validateBareBundleName(verifier.Model, ".json") == nil && validateSHA256(verifier.ModelSHA256) == nil &&
+		validateSHA256(bundle.MicroWakeWord.ModelSHA256) == nil &&
+		strings.EqualFold(verifier.DetectorSHA256, bundle.MicroWakeWord.ModelSHA256) &&
+		verifier.AcousticSHA256 == roomAcousticSHA {
+		bundle.WakeVerifier = verifier
 	}
 	return bundle, nil
 }

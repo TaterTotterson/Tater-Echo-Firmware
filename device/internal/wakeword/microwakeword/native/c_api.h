@@ -46,6 +46,36 @@ TATER_MWW_EXPORT size_t tater_mww_engine_arena_used(void* engine);
 TATER_MWW_EXPORT int32_t tater_mww_engine_input_stride(void* engine);
 TATER_MWW_EXPORT void tater_mww_engine_destroy(void* engine);
 
+// Optional room-verifier ABI. Older runtimes still support the detector ABI.
+typedef struct {
+  uint8_t count;
+  uint8_t phones[44];
+} tater_mww_room_pronunciation;
+
+typedef struct {
+  uint8_t form_count;
+  tater_mww_room_pronunciation forms[3];
+} tater_mww_room_phrase;
+
+typedef struct {
+  uint8_t start_min, start_max, end_min, end_max, min_frames, max_frames;
+  uint8_t rival_count, prefix_count;
+  tater_mww_room_phrase phrases[10];
+} tater_mww_room_group;
+
+typedef struct {
+  uint8_t group_count, feature_count;
+  double bias;
+  double weights[28];
+  tater_mww_room_group groups[2];
+} tater_mww_room_profile;
+
+TATER_MWW_EXPORT void* tater_mww_room_create(
+    const uint8_t* acoustic, size_t acoustic_size, const uint8_t* adapter, size_t adapter_size,
+    const tater_mww_room_profile* profile, size_t* arena_used);
+TATER_MWW_EXPORT int tater_mww_room_score(void* handle, const int16_t* pcm, size_t samples, double* score);
+TATER_MWW_EXPORT void tater_mww_room_destroy(void* handle);
+
 TATER_MWW_EXPORT void tater_mww_free_error(char* error);
 
 #ifdef __cplusplus

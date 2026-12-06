@@ -35,3 +35,7 @@ func (r *NativeRuntime) NewEngine([]byte, RuntimeSettings) (Engine, error) {
 func OpenNativeEngine(string, string, RuntimeSettings) (Engine, error) {
 	return nil, ErrNativeRuntimeUnavailable
 }
+
+func (*NativeRuntime) newRoomScorer(roomProfile) (roomScorer, int, error) {
+	return nil, 0, ErrNativeRuntimeUnavailable
+}

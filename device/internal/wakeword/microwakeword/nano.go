@@ -230,6 +230,10 @@ func InstallNanoURLRevision(parent context.Context, bundleURL, revision, request
 	variant.Artifacts = nil
 	bundle.NanoWakeWord.Variants = map[string]BundleNanoWakeWordVariant{architecture: variant}
 	bundle.NanoWakeWord.DefaultArchitecture = architecture
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	installRoomVerifierArtifact(ctx, client, finalBundleURL, prefix, &bundle)
 	bundleBody, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("microwakeword: encode installed NanoWakeWord bundle: %w", err)
@@ -277,6 +281,11 @@ func cachedNanoValid(packageName, architecture string) bool {
 	_, err = readVerifiedFile(filepath.Join(PackageDir(), artifact.File), maxCompanionModelBytes, artifact.SHA256)
 	if err != nil {
 		return false
+	}
+	if bundle.WakeVerifier.Model != "" {
+		if _, err := readRoomProfile(packageName); err != nil {
+			return false
+		}
 	}
 	return bundle.WakeBoundary.Model == "" || cachedBoundaryValid(packageName)
 }

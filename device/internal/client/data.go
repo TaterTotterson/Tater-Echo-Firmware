@@ -697,6 +697,40 @@ func (d *DataClient) extendWinningWakeAudioWithBoundary(lane int, detectedAt, co
 	d.snapshotSharedWakeRecording(frames, detectedAt)
 }
 
+// CopyWakeLaneRoomAudio returns 1.5 seconds of causal PCM ending at the
+// detector crossing. In dual mode the caller passes the original MWW time.
+func (d *DataClient) CopyWakeLaneRoomAudio(lane int, detectedAt time.Time) []int16 {
+	if lane < 0 || lane >= len(d.wakeLaneAudio) || detectedAt.IsZero() {
+		return nil
+	}
+	d.wakeAudioMu.Lock()
+	defer d.wakeAudioMu.Unlock()
+	var samples [microwakeword.RoomVerifierSamples]int16
+	start := len(samples)
+	for i := len(d.wakeLaneAudio[lane]) - 1; i >= 0; i-- {
+		frame := d.wakeLaneAudio[lane][i]
+		pcm := frame.pcm
+		if frame.at.After(detectedAt) {
+			frameStart := frame.at.Add(-wakePCMTime(pcm))
+			if !detectedAt.After(frameStart) {
+				continue
+			}
+			count := int(detectedAt.Sub(frameStart) * microwakeword.SupportedSampleRate / time.Second)
+			pcm = pcm[:2*count]
+		}
+		count := min(start, len(pcm)/2)
+		start -= count
+		for j := range count {
+			offset := len(pcm) - 2*count + 2*j
+			samples[start+j] = int16(binary.LittleEndian.Uint16(pcm[offset:]))
+		}
+		if start == 0 {
+			return samples[:]
+		}
+	}
+	return nil
+}
+
 // CopyWakeLaneBoundaryAudio returns an immutable causal replay window for the
 // resident boundary model. capturedAt is the end timestamp of the final PCM
 // byte, allowing model scores to be mapped back to microphone time.

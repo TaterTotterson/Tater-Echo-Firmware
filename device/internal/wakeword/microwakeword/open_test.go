@@ -79,8 +79,8 @@ func TestShippedHeyTaterManifestMatchesRuntimeContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := manifest.RuntimeConfig()
-	if settings.WakeWord != "hey_tater" || settings.Threshold != 0.97 ||
-		settings.SlidingWindow != 5 || settings.CloseMissThreshold != 0.80 {
+	if settings.WakeWord != "hey_tater" || settings.Threshold != 0.95 ||
+		settings.SlidingWindow != 5 || settings.CloseMissThreshold != 0.780 {
 		t.Fatalf("unexpected shipped settings: %+v", settings)
 	}
 }

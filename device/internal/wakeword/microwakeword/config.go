@@ -44,6 +44,7 @@ type Manifest struct {
 	SampleRate       int               `json:"sample_rate"`
 	Micro            MicroConfig       `json:"micro"`
 	TaterNative      TaterNativeConfig `json:"tater_native"`
+	SourceBundle     bool              `json:"tater_source_bundle,omitempty"`
 }
 
 // MicroConfig contains the portable microWakeWord detector settings.

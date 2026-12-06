@@ -364,6 +364,8 @@ func DefaultCapabilities() map[string]any {
 		"tts_overlays":                      true,
 		"audio_scenes":                      true, "audio_scene_version": 1,
 		"settings": true, "wake_verifier": true,
+		"wake_bundle_version": 4, "wake_bundle_verifier_version": 1,
+		"wake_boundary": true, "wake_boundary_version": 1,
 		"do_not_disturb": true, "do_not_disturb_version": 1,
 		"wake_sound": true, "wake_audio_capture": true, "wake_audio_streaming_version": 3,
 		"openwakeword": true, "wake_detector_selection": true,

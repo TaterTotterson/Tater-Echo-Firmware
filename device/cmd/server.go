@@ -2212,6 +2212,38 @@ func wakeBoundaryStatus() map[string]any {
 	}
 }
 
+var roomWakeState struct {
+	sync.RWMutex
+	verifier *microwakeword.RoomVerifier
+	lastErr  string
+	stats    microwakeword.RoomVerifierStats
+}
+
+func replaceRoomWakeVerifier(verifier *microwakeword.RoomVerifier, err error) {
+	roomWakeState.Lock()
+	old := roomWakeState.verifier
+	roomWakeState.verifier = verifier
+	roomWakeState.lastErr = ""
+	if err != nil && !errors.Is(err, microwakeword.ErrRoomVerifierUnavailable) && !errors.Is(err, os.ErrNotExist) {
+		roomWakeState.lastErr = err.Error()
+		log.Printf("[wake-verifier] on-device verifier unavailable: %v", err)
+	}
+	roomWakeState.Unlock()
+	if old != nil {
+		old.Close()
+	}
+}
+
+func roomWakeStatus() map[string]any {
+	roomWakeState.RLock()
+	defer roomWakeState.RUnlock()
+	status := roomWakeState.stats.Status(roomWakeState.verifier)
+	if roomWakeState.lastErr != "" {
+		status["last_error"] = roomWakeState.lastErr
+	}
+	return status
+}
+
 // CPU 1 is kept online by the Echo platform core floor where hot-plugging is
 // present. Only the selected OWW or NWW inference thread is pinned there; the microphone,
 // MWW, audio, networking, and UI remain under the normal Go/kernel scheduler.
@@ -2371,6 +2403,7 @@ func mwwNativeStatus() map[string]any {
 		"last_error":           mwwShadowState.lastErr,
 		"confirmation":         owwCompanionStatus(),
 		"wake_boundary":        wakeBoundaryStatus(),
+		"room_verifier":        roomWakeStatus(),
 	}
 }
 
@@ -2476,6 +2509,7 @@ func applyMWWConfig(dc *client.DataClient,
 		replaceWakeCompanion("", "", "", "disabled", false,
 			microwakeword.OWWSettings{}, microwakeword.NanoSettings{}, nil, nil, nil, nil)
 		replaceWakeBoundary("", nil, nil)
+		replaceRoomWakeVerifier(nil, nil)
 		return
 	}
 
@@ -2510,7 +2544,12 @@ func applyMWWConfig(dc *client.DataClient,
 		banksReady = banksReady && boundaryActive
 	}
 	if banksReady && same {
-		return
+		roomWakeState.RLock()
+		roomReady := roomWakeState.verifier != nil
+		roomWakeState.RUnlock()
+		if roomReady == microwakeword.RoomVerifierProfileReady(boundaryPackageForConfig) {
+			return
+		}
 	}
 	wakeWord, label, source := "hey_tater", "Hey Tater", "embedded"
 	if mwwEnabled && manifestErr == nil {
@@ -2537,6 +2576,7 @@ func applyMWWConfig(dc *client.DataClient,
 	}
 	boundaryPackage := boundaryPackageForConfig
 	boundaryEstimator, boundaryErr := microwakeword.OpenBoundaryEstimator(boundaryPackage)
+	roomVerifier, roomErr := microwakeword.OpenRoomVerifier(boundaryPackage)
 	resolveBoundary := func(lane int, detection microwakeword.WakeDetection) (microwakeword.WakeDetection, bool) {
 		if boundaryEstimator == nil {
 			return detection, false
@@ -2581,6 +2621,20 @@ func applyMWWConfig(dc *client.DataClient,
 		}
 		log.Printf("[wake] lane=%d crossing score=%.3f age=%dms was not claimed", lane, detection.Score, ageMs)
 	}
+	handleDetection := func(lane int, word string, detection microwakeword.WakeDetection) {
+		if !dc.WakeStreamCurrent(detection.StreamGeneration) {
+			return
+		}
+		if onWake != nil && roomVerifier != nil &&
+			!roomVerifier.Allows(dc.CopyWakeLaneRoomAudio(lane, detection.DetectedAt), &roomWakeState.stats) {
+			log.Printf("[wake-verifier] rejected local wake lane=%d", lane)
+			return
+		}
+		detection, exact := resolveBoundary(lane, detection)
+		if claimBoundary(lane, detection, exact) {
+			dispatch(lane, word, detection, exact)
+		}
+	}
 	dispatchAgreement := func(match microwakeword.AgreementMatch) {
 		// MWW remains the phrase anchor used by the verifier. The companion may
 		// contribute an earlier command boundary, but its later callback must not
@@ -2593,16 +2647,12 @@ func applyMWWConfig(dc *client.DataClient,
 		if commandBoundaryAt.IsZero() {
 			commandBoundaryAt = phraseAt
 		}
-		detection, exact := resolveBoundary(match.Lane, microwakeword.WakeDetection{
-			Score: match.MWWScore, DetectedAt: phraseAt, CommandBoundaryAt: commandBoundaryAt, StreamGeneration: match.StreamGeneration,
-		})
-		if !claimBoundary(match.Lane, detection, exact) {
-			return
-		}
 		log.Printf("[%s] parallel agreement lane=%d mww=%.3f companion=%.3f delta=%dms boundary_lead=%dms", companionKind,
 			match.Lane, match.MWWScore, match.OWWScore, match.MWWAt.Sub(match.OWWAt).Abs().Milliseconds(),
 			phraseAt.Sub(commandBoundaryAt).Milliseconds())
-		dispatch(match.Lane, wakeWord, detection, exact)
+		handleDetection(match.Lane, wakeWord, microwakeword.WakeDetection{
+			Score: match.MWWScore, DetectedAt: phraseAt, CommandBoundaryAt: commandBoundaryAt, StreamGeneration: match.StreamGeneration,
+		})
 	}
 	openCompanion := func(lane int, confirmationMode bool) (*microwakeword.ShadowScorer, microwakeword.WakeBundle, error) {
 		cpu := companionInferenceCPU
@@ -2618,10 +2668,7 @@ func applyMWWConfig(dc *client.DataClient,
 					}
 					return
 				}
-				detection, exact := resolveBoundary(lane, detection)
-				if claimBoundary(lane, detection, exact) {
-					dispatch(lane, wakeWord, detection, exact)
-				}
+				handleDetection(lane, wakeWord, detection)
 			},
 		}
 		if companionKind == "nww" {
@@ -2666,10 +2713,7 @@ func applyMWWConfig(dc *client.DataClient,
 						return
 					}
 					if agreement == nil {
-						detection, exact := resolveBoundary(lane, detection)
-						if claimBoundary(lane, detection, exact) {
-							dispatch(lane, wakeWord, detection, exact)
-						}
+						handleDetection(lane, wakeWord, detection)
 						return
 					}
 					if match, ok := agreement.ObserveDetection(microwakeword.AgreementMWW, lane, detection); ok {
@@ -2738,6 +2782,9 @@ func applyMWWConfig(dc *client.DataClient,
 		if boundaryEstimator != nil {
 			_ = boundaryEstimator.Close()
 		}
+		if roomVerifier != nil {
+			roomVerifier.Close()
+		}
 		replaceWakeBoundary(boundaryPackage, nil, boundaryErr)
 		for _, scorer := range append(scorers, companionScorers...) {
 			scorer.Close()
@@ -2746,6 +2793,7 @@ func applyMWWConfig(dc *client.DataClient,
 			log.Printf("[mww-shadow] not started: %v", openErr)
 		}
 		dc.SetMWWShadowScorer(nil)
+		replaceRoomWakeVerifier(nil, roomErr)
 		setMWWState(true, false, model, wakeWord, label, source, modelURL, sensitivity, environment,
 			threshold, slidingWindow, closeMiss, openErr.Error())
 		setWakeDetectorSelection(mwwEnabled, owwEnabled, nwwEnabled, owwModel, nwwModel, nwwArchitecture, owwOverrides, nwwOverrides)
@@ -2788,6 +2836,7 @@ func applyMWWConfig(dc *client.DataClient,
 		companionReady, activeOWWSettings, activeNanoSettings,
 		nil, agreement, activeCompanionScorers, companionErr)
 	replaceWakeBoundary(boundaryPackage, boundaryEstimator, boundaryErr)
+	replaceRoomWakeVerifier(roomVerifier, roomErr)
 	setMWWState(true, true, model, wakeWord, label, source, modelURL, sensitivity, environment,
 		threshold, slidingWindow, closeMiss, "")
 	setWakeDetectorSelection(mwwEnabled, owwEnabled, nwwEnabled, owwModel, nwwModel, nwwArchitecture, owwOverrides, nwwOverrides)
@@ -2849,6 +2898,7 @@ func applyMWWTimerStopConfig(dc *client.DataClient, onStop func(float32, time.Ti
 		scorers = append(scorers, scorer)
 	}
 	dc.SetMWWShadowScorers(scorers)
+	replaceRoomWakeVerifier(nil, nil)
 	replaceWakeCompanion("", microwakeword.TimerStopPackage, "", "timer_stop", false,
 		microwakeword.OWWSettings{}, microwakeword.NanoSettings{}, nil, nil, nil, nil)
 	setWakeDetectorSelection(true, false, false, "", "", "", microwakeword.OWWSettings{}, microwakeword.NanoSettings{})

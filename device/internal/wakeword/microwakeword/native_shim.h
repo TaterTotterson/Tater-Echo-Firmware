@@ -27,6 +27,9 @@ typedef size_t (*em_mww_arena_fn)(void *);
 typedef int32_t (*em_mww_stride_fn)(void *);
 typedef void (*em_mww_destroy_fn)(void *);
 typedef void (*em_mww_free_error_fn)(char *);
+typedef void *(*em_room_create_fn)(const uint8_t *, size_t, const uint8_t *, size_t,
+                                   const tater_mww_room_profile *, size_t *);
+typedef int (*em_room_score_fn)(void *, const int16_t *, size_t, double *);
 
 typedef struct {
   void *dl;
@@ -39,6 +42,9 @@ typedef struct {
   em_mww_stride_fn input_stride;
   em_mww_destroy_fn destroy;
   em_mww_free_error_fn free_error;
+  em_room_create_fn room_create;
+  em_room_score_fn room_score;
+  em_mww_destroy_fn room_destroy;
 } em_mww_runtime;
 
 static char *em_mww_dup(const char *message) {
@@ -105,7 +111,26 @@ static char *em_mww_open(const char *path, em_mww_runtime *out) {
   EM_MWW_RESOLVE(destroy, em_mww_destroy_fn, "tater_mww_engine_destroy");
   EM_MWW_RESOLVE(free_error, em_mww_free_error_fn,
                  "tater_mww_free_error");
+  out->room_create = (em_room_create_fn)dlsym(dl, "tater_mww_room_create");
+  out->room_score = (em_room_score_fn)dlsym(dl, "tater_mww_room_score");
+  out->room_destroy = (em_mww_destroy_fn)dlsym(dl, "tater_mww_room_destroy");
   return NULL;
+}
+
+static void *em_room_create(em_mww_runtime *runtime, const uint8_t *model, size_t model_size,
+                            const uint8_t *adapter, size_t adapter_size,
+                            const tater_mww_room_profile *profile, size_t *arena) {
+  if (!runtime->room_create || !runtime->room_score || !runtime->room_destroy) return NULL;
+  return runtime->room_create(model, model_size, adapter, adapter_size, profile, arena);
+}
+
+static int em_room_score(em_mww_runtime *runtime, void *handle, const int16_t *pcm,
+                         size_t samples, double *score) {
+  return runtime->room_score(handle, pcm, samples, score);
+}
+
+static void em_room_destroy(em_mww_runtime *runtime, void *handle) {
+  runtime->room_destroy(handle);
 }
 
 #undef EM_MWW_RESOLVE

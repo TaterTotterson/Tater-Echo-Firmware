@@ -16,12 +16,13 @@ const (
 	defaultNanoCNNFilename     = "hey_tater.nww.cnn.onnx"
 	defaultNanoGRUFilename     = "hey_tater.nww.gru.onnx"
 	defaultBoundaryFilename    = "hey_tater.boundary.tflite"
+	defaultVerifierFilename    = "hey_tater.verifier.json"
 	defaultBundleFilename      = "hey_tater.wake-bundle.json"
 )
 
 // The default package rides inside every daemon OTA. Factory images also
 // install these files directly, but embedding guarantees an existing Echo
-// receives the exact same MWW, OWW, NWW-CNN, NWW-GRU, and wake-boundary set
+// receives the exact same MWW, OWW, NWW-CNN, NWW-GRU, boundary, and verifier set
 // after an ordinary executable update.
 //
 //go:embed models/hey_tater.json
@@ -44,6 +45,9 @@ var embeddedDefaultNanoGRU []byte
 
 //go:embed models/hey_tater.boundary.tflite
 var embeddedDefaultBoundary []byte
+
+//go:embed models/hey_tater.verifier.json
+var embeddedDefaultVerifier []byte
 
 //go:embed models/hey_tater.wake-bundle.json
 var embeddedDefaultBundle []byte
@@ -80,6 +84,14 @@ func EnsureEmbeddedDefaultPackage() (bool, error) {
 	if bundle.WakeBoundary.Model != defaultBoundaryFilename {
 		return false, fmt.Errorf("microwakeword: embedded default wake boundary is invalid")
 	}
+	if bundle.WakeVerifier.Model != defaultVerifierFilename ||
+		int64(len(embeddedDefaultVerifier)) != bundle.WakeVerifier.ModelSizeBytes ||
+		!digestMatches(embeddedDefaultVerifier, bundle.WakeVerifier.ModelSHA256) {
+		return false, fmt.Errorf("microwakeword: embedded default wake verifier is invalid")
+	}
+	if _, err := parseRoomProfile(embeddedDefaultVerifier, bundle.MicroWakeWord.ModelSHA256); err != nil {
+		return false, err
+	}
 	if !isTFLite(embeddedDefaultModel) || len(embeddedDefaultOWWONNX) < 2 || embeddedDefaultOWWONNX[0] != 0x08 ||
 		len(embeddedDefaultNanoCNN) < 2 || embeddedDefaultNanoCNN[0] != 0x08 ||
 		len(embeddedDefaultNanoGRU) < 2 || embeddedDefaultNanoGRU[0] != 0x08 ||
@@ -115,6 +127,7 @@ func EnsureEmbeddedDefaultPackage() (bool, error) {
 		{defaultNanoCNNFilename, embeddedDefaultNanoCNN},
 		{defaultNanoGRUFilename, embeddedDefaultNanoGRU},
 		{defaultBoundaryFilename, embeddedDefaultBoundary},
+		{defaultVerifierFilename, embeddedDefaultVerifier},
 		{defaultOWWMetadataFilename, embeddedDefaultOWWMetadata},
 		{defaultBundleFilename, embeddedDefaultBundle},
 		{defaultManifestFilename, embeddedDefaultManifest},

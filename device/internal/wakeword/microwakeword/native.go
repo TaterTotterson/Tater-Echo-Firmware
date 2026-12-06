@@ -232,3 +232,65 @@ func nativeError(message *C.char) error {
 	defer C.free(unsafe.Pointer(message))
 	return errors.New(C.GoString(message))
 }
+
+type nativeRoomScorer struct {
+	runtime *NativeRuntime
+	handle  unsafe.Pointer
+}
+
+func (r *NativeRuntime) newRoomScorer(profile roomProfile) (roomScorer, int, error) {
+	var decoder C.tater_mww_room_profile
+	decoder.group_count = C.uint8_t(len(profile.Groups))
+	decoder.feature_count = C.uint8_t(len(profile.Weights))
+	decoder.bias = C.double(*profile.Bias)
+	for i, weight := range profile.Weights {
+		decoder.weights[i] = C.double(weight)
+	}
+	for i, group := range profile.Groups {
+		native := &decoder.groups[i]
+		native.start_min = C.uint8_t(*group.StartMin)
+		native.start_max = C.uint8_t(*group.StartMax)
+		native.end_min = C.uint8_t(group.EndMin)
+		native.end_max = C.uint8_t(group.EndMax)
+		native.min_frames = C.uint8_t(group.MinFrames)
+		native.max_frames = C.uint8_t(group.MaxFrames)
+		native.rival_count = C.uint8_t(len(group.Rivals))
+		first := group.Target[0]
+		prefix := len(first)
+		for j, phrase := range group.phrases() {
+			native.phrases[j].form_count = C.uint8_t(len(phrase))
+			for k, form := range phrase {
+				native.phrases[j].forms[k].count = C.uint8_t(len(form))
+				matched := 0
+				for l, phone := range form {
+					native.phrases[j].forms[k].phones[l] = C.uint8_t(phone)
+					if l < prefix && l == matched && phone == first[l] {
+						matched++
+					}
+				}
+				prefix = matched
+			}
+		}
+		native.prefix_count = C.uint8_t(prefix)
+	}
+
+	var arena C.size_t
+	handle := C.em_room_create(&r.runtime, (*C.uint8_t)(unsafe.Pointer(&roomAcoustic[0])),
+		C.size_t(len(roomAcoustic)), (*C.uint8_t)(unsafe.Pointer(&roomAdapter[0])),
+		C.size_t(len(roomAdapter)), &decoder, &arena)
+	if handle == nil {
+		return nil, 0, errors.New("microwakeword: on-device verifier runtime could not be initialized")
+	}
+	return &nativeRoomScorer{runtime: r, handle: handle}, int(arena), nil
+}
+
+func (s *nativeRoomScorer) Score(pcm []int16) (float64, bool) {
+	var score C.double
+	ok := C.em_room_score(&s.runtime.runtime, s.handle, (*C.int16_t)(unsafe.Pointer(&pcm[0])),
+		C.size_t(len(pcm)), &score)
+	return float64(score), ok != 0
+}
+
+func (s *nativeRoomScorer) Close() {
+	C.em_room_destroy(&s.runtime.runtime, s.handle)
+}

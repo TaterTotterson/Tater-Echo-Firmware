@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.1.0
+
+- **On-device wake verification.** Echo satellites can now check the wake phrase locally after a detector triggers, helping block false wakes from similar phrases, TV audio and room noise.
+- **Updated built-in Hey Tater.** The v13 package includes microWakeWord, openWakeWord, NanoWakeWord CNN and GRU, the wake boundary and the verifier.
+- **Works with single and dual detector modes.** Echo uses the selected bundle's verifier and wake boundary when available. The verifier reports **Off** when the selected bundle has no verifier, and existing bundles continue to load.
+- **Tater and Home Assistant bridge.** Keep your offloaded STT wake check enabled until the satellite shows **Enforcing** under **On-device wake verification**. You can then turn off the offloaded STT check to verify wake words entirely on the satellite.
+
 ## v5.0.9
 
 - Fix custom microWakeWord installation when a trainer manifest contains a full

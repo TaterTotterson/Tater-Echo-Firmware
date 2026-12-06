@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/binary"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/aec"
 	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/beamformer"
+	"github.com/TaterTotterson/Tater-Echo-Firmware/internal/wakeword/microwakeword"
 )
 
 func TestBeamLockOnSpeechRequestReplacesImmediateLock(t *testing.T) {
@@ -157,6 +159,25 @@ func TestWakeVerifierCaptureStaysAnchoredWhenAgreementArrivesLater(t *testing.T)
 	}
 	if first, last := capture.PostWake[0][0], capture.PostWake[len(capture.PostWake)-1][0]; first != 31 || last != wakeLaneCaptureFrames-1 {
 		t.Fatalf("post-wake agreement audio = %d..%d, want 31..%d", first, last, wakeLaneCaptureFrames-1)
+	}
+}
+
+func TestRoomVerifierAudioEndsAtOriginalCrossingSample(t *testing.T) {
+	d := &DataClient{}
+	start := time.Now()
+	for n := range 25 {
+		batch := make([]byte, wakeChunkBytes)
+		for i := range len(batch) / 2 {
+			binary.LittleEndian.PutUint16(batch[i*2:], uint16(n*len(batch)/2+i))
+		}
+		d.recordWakeLaneAudio(0, start.Add(time.Duration(n+1)*80*time.Millisecond), batch)
+	}
+	clip := d.CopyWakeLaneRoomAudio(0, start.Add(1800*time.Millisecond))
+	if len(clip) != microwakeword.RoomVerifierSamples || clip[0] != 4800 || clip[len(clip)-1] != 28799 {
+		t.Fatalf("wrong causal room verifier window: %d samples", len(clip))
+	}
+	if early := d.CopyWakeLaneRoomAudio(0, start.Add(500*time.Millisecond)); early != nil {
+		t.Fatalf("incomplete room audio must be skipped, got %d samples", len(early))
 	}
 }
 

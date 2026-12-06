@@ -2,13 +2,13 @@
   "type": "open_wake_word",
   "model_name": "hey_tater",
   "phrase": "hey tater",
-  "created_at": "2026-11-28T17:24:10.439765+00:00",
-  "synced_at": "2026-11-28T17:48:47.527501+00:00",
+  "created_at": "2026-12-04T16:42:00.583654+00:00",
+  "synced_at": "2026-12-04T17:00:25.393678+00:00",
   "trainer_revision": "4bfce98b8dc27b197f149243d99621f1c6d75314",
   "artifacts": {
     "onnx": {
       "file": "hey_tater.oww.onnx",
-      "sha256": "fa829302b568eb19e0dacb6ca3cc5b5701ba46145b826abb7d8f9490bfa4df67",
+      "sha256": "c0ea52899f8c3a647a77cfcbba7fe95f0edc78cdbdba1c1cee41635966a1542e",
       "size_bytes": 415224
     }
   },

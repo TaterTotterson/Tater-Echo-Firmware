@@ -1,6 +1,7 @@
 package microwakeword
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -113,27 +114,60 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 	ctx, cancel := context.WithTimeout(parent, packageDownloadTimeout)
 	defer cancel()
 	client := packageHTTPClient(packageDownloadTimeout)
-	if cachedPackageValid(manifestPath, modelPath) {
-		if !cachedPackageExtrasValid(packageName) {
-			setCompanionInstallError(packageName,
-				installCompanion(ctx, client, parsed, packageName, nil, nil))
+	cached := cachedPackageValid(manifestPath, modelPath)
+	if cached {
+		if cachedPackageExtrasValid(packageName) {
+			return packageName, nil
 		}
-		return packageName, nil
+		installed, _ := ReadPackageManifest(packageName)
+		if !installed.SourceBundle {
+			setCompanionInstallError(packageName, installCompanion(ctx, client, parsed, packageName, nil, nil))
+			return packageName, nil
+		}
 	}
-	manifestBody, finalManifestURL, err := downloadPackageFile(ctx, client, parsed.String(), maxManifestBytes)
+	manifestBody, finalManifestURL, err := downloadPackageFile(ctx, client, parsed.String(), maxCompanionBundleBytes)
 	if err != nil {
+		if cached {
+			return packageName, nil
+		}
 		return "", err
 	}
-	publishedManifestBody := append([]byte(nil), manifestBody...)
-	manifest, err := decodeManifest(manifestBody)
-	if err != nil {
-		return "", err
+	var format struct {
+		Type string `json:"type"`
 	}
-	modelReference, err := url.Parse(manifest.Model)
-	if err != nil {
-		return "", fmt.Errorf("microwakeword: invalid model URL: %w", err)
+	if err := json.NewDecoder(bytes.NewReader(manifestBody)).Decode(&format); err != nil {
+		return "", fmt.Errorf("microwakeword: decode wake package: %w", err)
 	}
-	modelURL := finalManifestURL.ResolveReference(modelReference)
+	var bundle *WakeBundle
+	var manifest Manifest
+	var modelURL *url.URL
+	publishedManifestBody := manifestBody
+	if format.Type == "tater_wake_word_bundle" {
+		parsedBundle, parseErr := ParseWakeBundle(manifestBody)
+		if parseErr != nil {
+			return "", parseErr
+		}
+		bundle = &parsedBundle
+		manifest, err = bundleDetectorManifest(ctx, client, finalManifestURL, manifestBody, parsedBundle)
+		if err != nil {
+			return "", err
+		}
+		manifest.SourceBundle = true
+		modelURL = finalManifestURL.ResolveReference(&url.URL{Path: bundle.MicroWakeWord.Model})
+	} else {
+		if int64(len(manifestBody)) > maxManifestBytes {
+			return "", fmt.Errorf("microwakeword: wake manifest is too large")
+		}
+		manifest, err = decodeManifest(manifestBody)
+		if err != nil {
+			return "", err
+		}
+		modelReference, parseErr := url.Parse(manifest.Model)
+		if parseErr != nil {
+			return "", fmt.Errorf("microwakeword: invalid model URL: %w", parseErr)
+		}
+		modelURL = finalManifestURL.ResolveReference(modelReference)
+	}
 	if _, err := validatedHTTPURL(modelURL.String()); err != nil {
 		return "", fmt.Errorf("microwakeword: model %w", err)
 	}
@@ -148,8 +182,12 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 	if err != nil {
 		return "", err
 	}
-	if len(modelBody) < 8 || string(modelBody[4:8]) != "TFL3" {
+	if !isTFLite(modelBody) {
 		return "", fmt.Errorf("microwakeword: downloaded model is not a TFLite FlatBuffer")
+	}
+	if bundle != nil && (!digestMatches(modelBody, bundle.MicroWakeWord.ModelSHA256) ||
+		(bundle.MicroWakeWord.ModelSizeBytes > 0 && int64(len(modelBody)) != bundle.MicroWakeWord.ModelSizeBytes)) {
+		return "", fmt.Errorf("microwakeword: wake bundle MWW model size or SHA-256 mismatch")
 	}
 	manifestBody, err = json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -166,9 +204,42 @@ func InstallPackageURLRevision(parent context.Context, manifestURL, revision str
 		_ = os.Remove(modelPath)
 		return "", err
 	}
-	setCompanionInstallError(packageName,
-		installCompanion(ctx, client, finalManifestURL, packageName, publishedManifestBody, modelBody))
+	if bundle != nil {
+		setCompanionInstallError(packageName, installCompanionArtifacts(ctx, client, finalManifestURL, packageName, *bundle))
+	} else {
+		setCompanionInstallError(packageName, installCompanion(ctx, client, finalManifestURL, packageName, publishedManifestBody, modelBody))
+	}
 	return packageName, nil
+}
+
+func bundleDetectorManifest(ctx context.Context, client *http.Client, base *url.URL, raw []byte, bundle WakeBundle) (Manifest, error) {
+	micro := bundle.MicroWakeWord
+	if micro.Model == "" {
+		return Manifest{}, fmt.Errorf("microwakeword: wake bundle has no MWW model")
+	}
+	if micro.Manifest != "" {
+		manifest, _, err := downloadPackageFile(ctx, client, base.ResolveReference(&url.URL{Path: micro.Manifest}).String(), maxManifestBytes)
+		if err != nil {
+			return Manifest{}, err
+		}
+		if !digestMatches(manifest, micro.ManifestSHA256) {
+			return Manifest{}, fmt.Errorf("microwakeword: wake bundle manifest does not match its SHA-256")
+		}
+		return decodeManifest(manifest)
+	}
+	var embedded struct {
+		Micro Manifest `json:"micro_wake_word"`
+	}
+	if err := json.Unmarshal(raw, &embedded); err != nil {
+		return Manifest{}, err
+	}
+	manifest := embedded.Micro
+	manifest.Type = "micro"
+	manifest.WakeWord = bundle.WakeWord
+	if manifest.Version == 0 {
+		manifest.Version = 2
+	}
+	return manifest, nil
 }
 
 // InstallCompanionURLRevision installs a trainer-produced .wake-bundle.json
@@ -182,7 +253,8 @@ func InstallCompanionURLRevision(parent context.Context, bundleURL, revision str
 	}
 	digest := sha256.Sum256([]byte(parsed.String() + "\n" + strings.TrimSpace(revision)))
 	packageName := "tater_oww_" + hex.EncodeToString(digest[:8])
-	if cachedCompanionValid(packageName) {
+	cached := cachedCompanionValid(packageName)
+	if cached && cachedPackageExtrasValid(packageName) {
 		return packageName, nil
 	}
 	ctx, cancel := context.WithTimeout(parent, packageDownloadTimeout)
@@ -190,6 +262,9 @@ func InstallCompanionURLRevision(parent context.Context, bundleURL, revision str
 	client := packageHTTPClient(packageDownloadTimeout)
 	bundleRaw, finalBundleURL, err := downloadPackageFile(ctx, client, parsed.String(), maxCompanionBundleBytes)
 	if err != nil {
+		if cached {
+			return packageName, nil
+		}
 		return "", err
 	}
 	bundle, err := ParseWakeBundle(bundleRaw)
@@ -298,7 +373,7 @@ func installCompanionArtifacts(ctx context.Context, client *http.Client, finalBu
 		if len(model) < 2 || model[0] != 0x08 {
 			return fmt.Errorf("microwakeword: downloaded OWW model is not an ONNX ModelProto")
 		}
-	} else if len(boundaryModel) == 0 {
+	} else if len(boundaryModel) == 0 && bundle.WakeVerifier.Model == "" {
 		return ErrCompanionUnavailable
 	}
 
@@ -324,6 +399,10 @@ func installCompanionArtifacts(ctx context.Context, client *http.Client, finalBu
 			"onnx": {File: modelName, SHA256: artifact.SHA256, SizeBytes: int64(len(model))},
 		}
 	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	installRoomVerifierArtifact(ctx, client, finalBundleURL, prefix, &bundle)
 	bundleBody, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
 		return fmt.Errorf("microwakeword: encode installed wake bundle: %w", err)
@@ -348,6 +427,27 @@ func installCompanionArtifacts(ctx context.Context, client *http.Client, finalBu
 		}
 	}
 	return atomicPackageWrite(filepath.Join(dir, bundleName), bundleBody, 0o644)
+}
+
+func installRoomVerifierArtifact(ctx context.Context, client *http.Client, base *url.URL, prefix string, bundle *WakeBundle) {
+	v := &bundle.WakeVerifier
+	if v.Model == "" {
+		return
+	}
+	source := base.ResolveReference(&url.URL{Path: v.Model})
+	v.Model = prefix + verifierProfileSuffix
+	file := filepath.Join(PackageDir(), v.Model)
+	if previous, err := readVerifiedFile(file, maxVerifierProfileBytes, v.ModelSHA256); err == nil && int64(len(previous)) == v.ModelSizeBytes {
+		return
+	}
+	data, _, err := downloadPackageFile(ctx, client, source.String(), maxVerifierProfileBytes)
+	if err != nil || int64(len(data)) != v.ModelSizeBytes || !digestMatches(data, v.ModelSHA256) {
+		return
+	}
+	if _, err = parseRoomProfile(data, bundle.MicroWakeWord.ModelSHA256); err == nil {
+		// A partial download or a disk error cannot replace an active detector.
+		_ = atomicPackageWrite(file, data, 0o644)
+	}
 }
 
 func downloadOptionalPackageFile(ctx context.Context, client *http.Client, rawURL string, limit int64) ([]byte, *url.URL, bool, error) {
@@ -477,6 +577,12 @@ func cachedPackageExtrasValid(packageName string) bool {
 		if !cachedBoundaryValid(packageName) {
 			return false
 		}
+	}
+	if bundle.WakeVerifier.Model != "" {
+		if _, err := readRoomProfile(packageName); err != nil {
+			return false
+		}
+		hasExtras = true
 	}
 	return hasExtras
 }
