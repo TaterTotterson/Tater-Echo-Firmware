@@ -97,11 +97,15 @@ wake telemetry; selecting MWW restores the established MWW-only behavior. The
 temporary timer `stop` model stays MWW-only so dismissing a ringing timer
 remains immediate.
 
-The built-in Hey Tater choice is a verified matched bundle containing the
-current MWW, OWW, NWW-CNN, and NWW-GRU classifiers. It is embedded in the
-daemon for OTA-safe installation and also copied directly by every factory
-installer. Custom wake words use the same bundle contract, which prevents dual
-mode from pairing two different phrases.
+The built-in Hey Tater choice is a matched bundle containing MWW, OWW,
+NWW-CNN, NWW-GRU, the wake boundary, and the verifier profile. It is
+embedded in the daemon for OTA-safe installation and also copied by every
+factory installer. Custom wake words use the same bundle contract, which
+keeps dual mode tied to a single phrase. A compatible boundary or on-device
+verifier can run after any single or dual detector mode triggers. The
+boundary identifies where the command begins. The verifier checks the
+phrase before opening the session. Missing verifier profiles report
+**Off** to the controller.
 
 Each installation carries:
 
@@ -127,6 +131,21 @@ verification policy, and trainer behavior can change live from Tater. A little
 over three seconds of each candidate beam remains available to the trainer,
 verifier, and STT paths. The final two seconds protect the first command word
 while the server acknowledges and arbitrates a wake heard by multiple rooms.
+
+## Shared wake recordings
+
+The optional controller STT check uses audio from the original detector event,
+even if confirmation or dispatch is delayed. The independent boundary model
+still marks the command start. A single immutable recording supplies the STT
+check and the trainer. The controller receives the verification range first
+over the existing authenticated WebSocket. Trainer chunks wait for two seconds
+of quiet and pause for voice, playback, alarms, model downloads, or OTA.
+
+Echo negotiates streaming version 3 (`TWA3`), which can address a verification
+range inside a longer recording. Older controllers use `TWV1` verification
+and the original direct trainer upload. The trainer retains its 38-frame
+capture window. Verification uses the phrase-aligned range on the selected
+audio lane.
 
 ## Target integrations
 
@@ -322,3 +341,31 @@ boots, a successful OTA, and one deliberate rollback.
   Echo codenames.
 - Compiler or boot-tool changes require a real-device recovery test before a
   release.
+
+## Development
+
+Build the native daemon against the pinned Echo Linux platform and run the
+wake runtime and Go tests from the repository checkout.
+
+```sh
+linux/dot/build_linux.sh --version v0.0.0-dev --target biscuit \
+  --base-rootfs /path/to/techo5-dot-rootfs.tar.gz \
+  --platform /path/to/pinned/techo5-dot
+(cd device && ./test_microwakeword_runtime.sh)
+(cd device && go test -race ./internal/... ./pkg/...)
+```
+
+Tagged builds package the daemon, native screen and camera components, and the
+Tater Linux root filesystem in GitHub Actions. The platform lock records
+the upstream source, downloaded inputs, package versions, and the builder's
+multi-architecture manifest digests. Release manifests record the lock hash
+and builder digest. Update the lock when adopting a new upstream platform.
+[Platform lock](../platforms/tater-echo-linux-lock.json) ·
+[Release and OTA contract](firmware-releases.md).
+
+The kernel, boot and recovery sources are maintained in
+[Tater Echo Linux](https://github.com/TaterTotterson/Tater-Echo-Linux). GPU
+and video helpers, diagnostics, and build provenance are in
+[Tater Echo Hardware](https://github.com/TaterTotterson/Tater-Echo-Hardware).
+Vendor libraries stay on the device. See the
+[porting guide](../porting/README.md) for adding hardware.
