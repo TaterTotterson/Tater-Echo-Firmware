@@ -17,7 +17,6 @@ type DetectionPolicy struct {
 	MinimumRiseScore    float32
 	MinimumActiveWindow int
 	Refractory          time.Duration
-	RequireVerification bool
 }
 
 // LivePolicyOverrides converts the Echo's live room settings into scorer
@@ -95,7 +94,6 @@ func MakeDetectionPolicy(sensitivity, environment string, configuredThreshold fl
 		policy.MinimumRiseScore = -8 * wakeScoreStep
 		policy.MinimumActiveWindow = (window + 1) / 2
 		policy.Refractory = 2400 * time.Millisecond
-		policy.RequireVerification = true
 	}
 	if policy.MinimumActiveWindow > window {
 		policy.MinimumActiveWindow = window

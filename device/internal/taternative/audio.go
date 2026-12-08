@@ -187,7 +187,6 @@ func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePre
 	}
 	c.stateMu.RLock()
 	verifierMode := strings.ToLower(stringValue(c.settings["wake_verifier_mode"]))
-	forceVerifier := strings.EqualFold(stringValue(c.settings["wake_environment"]), "tv_nearby")
 	c.stateMu.RUnlock()
 	if c.handsFreeWakeBlocked() {
 		return false
@@ -202,7 +201,7 @@ func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePre
 		trainerCapture := append(append([][]byte(nil), wakePreRoll...), commandPostWake...)
 		c.queueTrainerCaptureWithFrames("wake_detected", wakeWord, score, trainerCapture)
 	}
-	if streaming && !forceVerifier && verifierMode != "enforce" && verifierMode != "observe" {
+	if streaming && verifierMode != "enforce" && verifierMode != "observe" {
 		c.stateMu.RLock()
 		capture := boolValue(c.settings["capture_wake_audio"])
 		c.stateMu.RUnlock()
@@ -211,7 +210,7 @@ func (c *Client) WakeWithBoundaryCapture(wakeWord string, score float32, wakePre
 		}
 	}
 	switch {
-	case forceVerifier || verifierMode == "enforce":
+	case verifierMode == "enforce":
 		return c.queueWakeVerificationWithBoundary(
 			strings.TrimSpace(wakeWord), score, true,
 			verifierCapture, wakePreRoll, commandPostWake, recording,

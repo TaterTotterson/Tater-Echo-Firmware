@@ -36,10 +36,9 @@ class ReleaseNotesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "v9.9.9"):
             extract("v9.9.9", self.CHANGELOG)
 
-    def test_v5_notes_and_dot_readmes_explain_twrp_usb_upgrade(self) -> None:
+    def test_v5_notes_and_install_guides_explain_twrp_usb_upgrade(self) -> None:
         documents = {
             "release notes": extract("v5.0.0", CHANGELOG.read_text(encoding="utf-8")),
-            "main README": (REPO / "README.md").read_text(encoding="utf-8"),
             "bundled README": (REPO / "factory/dot-linux/README.md").read_text(encoding="utf-8"),
         }
         for name, document in documents.items():
@@ -50,12 +49,24 @@ class ReleaseNotesTests(unittest.TestCase):
                 ):
                     self.assertIn(required, document)
         self.assertNotIn("pre-v4", documents["bundled README"])
+        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/install-and-recover.md#echo-dot-2-and-echo-2", readme)
+        guide = (REPO / "docs/install-and-recover.md").read_text(encoding="utf-8")
+        for required in (
+            "older Tater release", "python3 to_twrp.py", "py -3 to_twrp.py",
+            "Volume Up", "--factory-reset", "--repair",
+        ):
+            self.assertIn(required, guide)
+        self.assertIn("../factory/dot-linux/README.md", guide)
 
-    def test_v5_final_notes_and_readme_link_kernel_and_hardware_sources(self) -> None:
+    def test_v5_final_notes_and_developer_guide_link_kernel_and_hardware_sources(self) -> None:
         notes = extract("v5.0.0", CHANGELOG.read_text(encoding="utf-8"))
         self.assertEqual(notes.splitlines()[0], "## v5.0.0")
         self.assertNotIn("release candidate", notes)
-        for document in (notes, (REPO / "README.md").read_text(encoding="utf-8")):
+        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/tater-native-port.md", readme)
+        developer_guide = (REPO / "docs/tater-native-port.md").read_text(encoding="utf-8")
+        for document in (notes, developer_guide):
             for repository in ("Tater-Echo-Linux", "Tater-Echo-Hardware"):
                 self.assertIn("https://github.com/TaterTotterson/" + repository, document)
         self.assertIn("echo-5-release-review.md", notes)

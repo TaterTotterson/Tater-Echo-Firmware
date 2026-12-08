@@ -42,7 +42,7 @@ func TestDetectionPolicyMatchesTaterRoomProfiles(t *testing.T) {
 		t.Fatalf("strict policy = %+v", strict)
 	}
 	tv := MakeDetectionPolicy("normal", "tv_nearby", 0.97, 5)
-	if tv.Profile != "tv_nearby" || !tv.RequireVerification ||
+	if tv.Profile != "tv_nearby" ||
 		tv.Threshold > 224.0/255.0+0.0001 || tv.PeakThreshold < 235.0/255.0 ||
 		tv.Refractory != 2400*time.Millisecond {
 		t.Fatalf("TV-nearby policy = %+v", tv)
@@ -70,7 +70,7 @@ func TestShadowPolicyRequiresActiveWindowsAndPeak(t *testing.T) {
 func TestTimerStopPolicyUsesCalibratedWindowAverage(t *testing.T) {
 	policy := MakeTimerStopDetectionPolicy(0.50)
 	if policy.Profile != "timer_stop" || !closeTo(policy.Threshold, 0.50) ||
-		policy.MinimumActiveWindow != 0 || policy.RequireVerification ||
+		policy.MinimumActiveWindow != 0 ||
 		policy.Refractory != 800*time.Millisecond {
 		t.Fatalf("timer-stop policy = %+v", policy)
 	}

@@ -275,7 +275,7 @@ func TestWakeVerificationRechecksBargeInBeforeStartingTurn(t *testing.T) {
 	}
 }
 
-func TestTVNearbyForcesWakeVerification(t *testing.T) {
+func TestTVNearbyRespectsDisabledWakeVerification(t *testing.T) {
 	c, err := New(Config{URL: "ws://tater.test", DeviceID: "echo-test"}, Hooks{})
 	if err != nil {
 		t.Fatal(err)
@@ -291,14 +291,15 @@ func TestTVNearbyForcesWakeVerification(t *testing.T) {
 	c.PushAudio(make([]byte, SampleRate))
 
 	if !c.Wake("hey_tater", 0.98) {
-		t.Fatal("TV-nearby wake verification was not queued")
+		t.Fatal("TV-nearby wake did not start listening")
 	}
 	frame := <-c.out
-	if frame.kind != websocket.BinaryMessage || string(frame.data[:4]) != "TWV1" {
-		t.Fatalf("TV-nearby wake bypassed STT verification: kind=%d", frame.kind)
+	if frame.kind != websocket.TextMessage {
+		t.Fatalf("TV-nearby wake sent verification audio with STT disabled: kind=%d", frame.kind)
 	}
-	if flags := binary.LittleEndian.Uint16(frame.data[6:8]); flags&wakeVerifierFlagEnforce == 0 {
-		t.Fatalf("TV-nearby verifier flags = %d, want enforced", flags)
+	var message Envelope
+	if err := json.Unmarshal(frame.data, &message); err != nil || message.Type != "voice.start" {
+		t.Fatalf("TV-nearby wake should send voice.start, got %q (error %v)", frame.data, err)
 	}
 }
 

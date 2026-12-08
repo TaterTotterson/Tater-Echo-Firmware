@@ -363,7 +363,7 @@ func DefaultCapabilities() map[string]any {
 		"sendspin_output_channel_modes":     []string{"stereo", "left", "right", "mono"},
 		"tts_overlays":                      true,
 		"audio_scenes":                      true, "audio_scene_version": 1,
-		"settings": true, "wake_verifier": true,
+		"settings": true, "wake_verifier": true, "room_verifier_toggle": true,
 		"wake_bundle_version": 4, "wake_bundle_verifier_version": 1,
 		"wake_boundary": true, "wake_boundary_version": 1,
 		"do_not_disturb": true, "do_not_disturb_version": 1,

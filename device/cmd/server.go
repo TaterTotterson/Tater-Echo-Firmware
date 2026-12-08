@@ -2215,6 +2215,7 @@ func wakeBoundaryStatus() map[string]any {
 var roomWakeState struct {
 	sync.RWMutex
 	verifier *microwakeword.RoomVerifier
+	disabled atomic.Bool
 	lastErr  string
 	stats    microwakeword.RoomVerifierStats
 }
@@ -2237,7 +2238,14 @@ func replaceRoomWakeVerifier(verifier *microwakeword.RoomVerifier, err error) {
 func roomWakeStatus() map[string]any {
 	roomWakeState.RLock()
 	defer roomWakeState.RUnlock()
-	status := roomWakeState.stats.Status(roomWakeState.verifier)
+	enabled := !roomWakeState.disabled.Load()
+	verifier := roomWakeState.verifier
+	if !enabled {
+		verifier = nil
+	}
+	status := roomWakeState.stats.Status(verifier)
+	status["enabled"] = enabled
+	status["profile_available"] = roomWakeState.verifier != nil
 	if roomWakeState.lastErr != "" {
 		status["last_error"] = roomWakeState.lastErr
 	}
@@ -2625,8 +2633,9 @@ func applyMWWConfig(dc *client.DataClient,
 		if !dc.WakeStreamCurrent(detection.StreamGeneration) {
 			return
 		}
-		if onWake != nil && roomVerifier != nil &&
-			!roomVerifier.Allows(dc.CopyWakeLaneRoomAudio(lane, detection.DetectedAt), &roomWakeState.stats) {
+		if onWake != nil && roomVerifier != nil && !roomWakeState.disabled.Load() &&
+			!roomVerifier.Allows(dc.CopyWakeLaneRoomAudio(lane, detection.DetectedAt), &roomWakeState.stats) &&
+			!roomWakeState.disabled.Load() {
 			log.Printf("[wake-verifier] rejected local wake lane=%d", lane)
 			return
 		}
@@ -3507,6 +3516,11 @@ func applyTaterSettings(values map[string]any, srv *server.Server, canceller *ae
 	config.Get().Apply(msg)
 	if settingsChangeCapture(values) {
 		applyAecConfig(canceller, dc)
+	}
+	if value, ok := values["room_verifier_enabled"]; ok {
+		enabled := nativeBool(value, !roomWakeState.disabled.Load())
+		roomWakeState.disabled.Store(!enabled)
+		applied["room_verifier_enabled"] = enabled
 	}
 	return applied, nil
 }
