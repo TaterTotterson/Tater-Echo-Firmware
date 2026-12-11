@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
+from unittest import mock
 
 
 INSTALL_PATH = Path(__file__).with_name("install.py")
@@ -64,6 +66,44 @@ class DotLinuxStorageTests(unittest.TestCase):
     def test_cache_initialization_failure_is_fatal(self) -> None:
         with self.assertRaisesRegex(install.Fail, "could not initialize"):
             install.initialize_cache(FakeAdb(format_ready=False), "/dev/cache")
+
+
+class DotLinuxRootfsTests(unittest.TestCase):
+    def test_windows_host_sends_linux_line_endings_to_twrp(self) -> None:
+        original_open = Path.open
+
+        def windows_open(path, *args, **kwargs):
+            mode = kwargs.get("mode", args[0] if args else "r")
+            if "b" not in mode and kwargs.get("newline") is None:
+                kwargs["newline"] = "\r\n"
+            return original_open(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            rootfs = work / "rootfs.tar.gz"
+            rootfs.write_bytes(b"rootfs fixture")
+            sent = {}
+
+            def push(adb, source, remote):
+                sent[remote] = source.read_bytes()
+
+            adb = mock.Mock()
+            adb.sh.return_value = "slot a: test rootfs"
+            with mock.patch.object(Path, "open", windows_open), \
+                    mock.patch.object(install, "push_checked", side_effect=push):
+                install.install_rootfs(adb, rootfs, work, "/tmp/tater-linux")
+
+            script = sent["/tmp/tater-linux/slot.sh"]
+            self.assertTrue(script.startswith(b"set -e\n"))
+            self.assertNotIn(b"\r", script)
+
+    def test_rootfs_failure_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            adb = mock.Mock()
+            adb.sh.return_value = "unpacked slot has no /sbin/init"
+            with mock.patch.object(install, "push_checked"), \
+                    self.assertRaisesRegex(install.Fail, "unpacked slot has no /sbin/init"):
+                install.install_rootfs(adb, Path("rootfs.tar.gz"), Path(temporary), "/tmp/tater-linux")
 
 
 if __name__ == "__main__":

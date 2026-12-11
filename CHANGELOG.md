@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1.2
+
+- **Windows installation fix.** Fix the installer stopping with an "unknown option" error on Echo Dot 2 (Biscuit) and Echo 2 (Radar), reported in [issue #18](https://github.com/TaterTotterson/Tater-Echo-Firmware/issues/18).
+- **Retrying an install.** Download and extract the new factory archive, copy your existing `backups` folder into it, and run `py -3 install.py` again with the Echo in TWRP.
+
 ## v5.1.1
 
 - **On-device verifier control.** Turn local wake verification on or off live from Tater or the Home Assistant bridge. It defaults to On when the active wake bundle includes a verifier.

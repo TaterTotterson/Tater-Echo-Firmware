@@ -76,13 +76,23 @@ class EarlyImageTests(unittest.TestCase):
                     early_boot.patch_boot_image(interface, image, helper, SCRIPT, 'rook')
 
     def test_checksums_are_narrow_and_private(self):
+        original_open = Path.open
+
+        def windows_open(path, *args, **kwargs):
+            mode = kwargs.get('mode', args[0] if args else 'r')
+            if 'b' not in mode and kwargs.get('newline') is None:
+                kwargs['newline'] = '\r\n'
+            return original_open(path, *args, **kwargs)
+
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             images = [folder / name for name in ('linux', 'twrp', 'handoff')]
             for image in images:
                 image.write_bytes(image.name.encode())
             output = folder / 'early-recovery.sha256'
-            early_boot.write_checksums(output, *images)
+            with mock.patch.object(Path, 'open', windows_open):
+                early_boot.write_checksums(output, *images)
+            self.assertNotIn(b'\r', output.read_bytes())
             self.assertEqual([line.split()[1] for line in output.read_text().splitlines()],
                              ['linux.img', 'twrp.img', 'twrp-handoff.img'])
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)

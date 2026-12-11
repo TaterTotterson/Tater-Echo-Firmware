@@ -69,7 +69,8 @@ def patch_boot_image(dotimage, image: Path, helper: Path, script: Path, target: 
 
 def write_checksums(destination: Path, linux: Path, twrp: Path, handoff: Path) -> None:
     entries = ((linux, 'linux.img'), (twrp, 'twrp.img'), (handoff, 'twrp-handoff.img'))
-    destination.write_text(''.join(
+    # The device's awk filename matching must not see Windows carriage returns.
+    destination.write_bytes(''.join(
         f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}\n' for path, name in entries
-    ))
+    ).encode('utf-8'))
     destination.chmod(0o600)

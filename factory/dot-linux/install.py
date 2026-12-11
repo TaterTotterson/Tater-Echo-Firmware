@@ -231,6 +231,17 @@ def push_checked(adb: Adb, source: Path, remote: str) -> None:
     require(bool(fields) and fields[0] == sha256(source), f"{source.name} changed during transfer")
 
 
+def install_rootfs(adb: Adb, rootfs: Path, work: Path, stage: str) -> str:
+    push_checked(adb, rootfs, stage + "/rootfs.tar.gz")
+    slot_script = work / "slot.sh"
+    # TWRP requires LF line endings even when the installer runs on Windows.
+    slot_script.write_bytes(SLOT_SCRIPT.encode("utf-8"))
+    push_checked(adb, slot_script, stage + "/slot.sh")
+    output = adb.sh(f"sh {stage}/slot.sh {stage} 2>&1")
+    require("slot a: " in output, f"installing rootfs failed: {output}")
+    return output
+
+
 def mount_install_storage(adb: Adb, userdata: str, cache: str) -> bool:
     """Mount required storage without modifying an unformatted cache."""
     userdata = shlex.quote(userdata)
@@ -387,13 +398,7 @@ def install(args: argparse.Namespace) -> None:
     require(bool(result) and result[0] == image_md5, "Linux recovery image failed its read-back check")
 
     step("installing Tater Linux rootfs slot a")
-    push_checked(adb, rootfs, stage + "/rootfs.tar.gz")
-    slot_script = work / "slot.sh"
-    slot_script.write_text(SLOT_SCRIPT)
-    push_checked(adb, slot_script, stage + "/slot.sh")
-    output = adb.sh(f"sh {stage}/slot.sh {stage} 2>&1")
-    require("slot a: " in output, f"installing rootfs failed: {output}")
-    note(output)
+    note(install_rootfs(adb, rootfs, work, stage))
 
     step("restoring Tater setup" if saved_settings else "starting with clean Tater setup")
     try:
